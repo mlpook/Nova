@@ -59,13 +59,12 @@ export function home(state, windhawkState) {
   // Shell home: welcome block + the module store front end, no wallpaper carousel.
   return `<div class="HomeRoot"><div class="HomeShell"><div class="HomeBrand">
       <svg class="HomeBrandMark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-        <defs><linearGradient id="lumeBrandFill" x1="0" y1="0" x2="1" y2="1">
+        <defs><linearGradient id="novaBrandFill" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stop-color="#5ac8fa"/><stop offset="1" stop-color="#7b61ff"/>
         </linearGradient></defs>
-        <rect x="1.5" y="1.5" width="45" height="45" rx="13.5" fill="url(#lumeBrandFill)"/>
-        <circle cx="24" cy="24" r="10.5" fill="none" stroke="rgba(255,255,255,.92)" stroke-width="3.2"
-          stroke-linecap="round" stroke-dasharray="46 20" transform="rotate(-48 24 24)"/>
-        <circle cx="24" cy="24" r="3.4" fill="#fff"/>
+        <rect x="1.5" y="1.5" width="45" height="45" rx="13.5" fill="url(#novaBrandFill)"/>
+        <path d="M15.5 33.5V14.5L32.5 33.5V14.5" fill="none" stroke="rgba(255,255,255,.96)"
+          stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <div class="HomeBrandText">
         <h1 class="HomeShellTitle">${t("Nova","Nova")}</h1>
