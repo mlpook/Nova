@@ -262,13 +262,26 @@ button:disabled {
 }
 .cc-detail-head .cc-icon:hover { border-color: var(--lg-rim-strong); color: #fff; }
 
-/* The title-bar back arrow is a 46x35 transparent cell, so it has no body at all:
-   the circle is drawn underneath the glyph and the cell keeps its size, which is
-   what the title bar's flex row is built around. */
+/* The title-bar back arrow is a transparent cell, so it has no body of its own:
+   the circle is drawn underneath the glyph. It used to be 46x35 with a 1em glyph
+   off a 13px font, which made it read at about half the size of the 48px back
+   button used everywhere else in the app. Same scale now, and the cell is nudged
+   up and left so the puck's centre lands exactly where it already was. */
 .settings-side-nav__back {
   position: relative;
   color: var(--lg-text);
   background: transparent;
+}
+.settings-side-nav__back.settings-side-nav__back--titlebar {
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
+  top: -9px;
+  left: 10px;
+}
+.settings-side-nav__back > svg {
+  width: 20px;
+  height: 20px;
 }
 .settings-side-nav__back:hover {
   background: transparent;
@@ -278,10 +291,10 @@ button:disabled {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 32px;
-  height: 32px;
+  width: 48px;
+  height: 48px;
   transform: translate(-50%, -50%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 50%;
   background-image: linear-gradient(180deg, var(--lg-body-top) 0%, var(--lg-body-bottom) 100%);
   background-color: var(--lg-tint);
