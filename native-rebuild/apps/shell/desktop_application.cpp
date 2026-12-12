@@ -2173,6 +2173,9 @@ int RunDesktopApplication(HINSTANCE instance){
     // 崩溃时本进程的收尾代码不会执行，注入服务会残留；看门狗子进程在这里接管。
     // 只有带 --engine-watchdog 的调用会返回非负值，普通启动继续往下走。
     {const int watchdog=lume::platform::windows::RunEngineWatchdogIfRequested();if(watchdog>=0)return watchdog;}
+    // 便携包没有安装程序：首次在一个新目录里启动时，把注入服务建起来或重指到
+    // 本目录的引擎（提权分支装完即退出，主进程始终保持未提权）。
+    {const int service=lume::platform::windows::EnsureEngineServiceReady();if(service>=0)return service;}
     const auto launch=lume::platform::windows::CurrentShellLaunch();
     if(launch.kind==lume::platform::windows::ShellLaunchKind::Invalid)return 2;
     HANDLE singleton=CreateMutexW(nullptr,TRUE,L"Local\\LumeNativeShell1021");

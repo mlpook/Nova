@@ -737,6 +737,165 @@ void SuppressEngineInUseDialog() {
     }).detach();
 }
 
+namespace {
+
+// 便携包（解压即用）没有安装程序，服务注册这一步必须在首次运行时自己补上。
+// 只有提权进程能写 SCM 和 HKLM，而主进程必须保持未提权（提权后 WebView2 的
+// CreateCoreWebView2Controller 会返回 0x80080005 直接黑屏），所以这里走
+// 「主进程探测 -> runas 拉起自己的静默安装分支 -> 装完退出 -> 主进程继续」。
+constexpr wchar_t kServiceInstallSwitch[] = L"--engine-service-install";
+
+bool IsServiceInstallInvocation() {
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv) return false;
+    bool found = false;
+    for (int i = 1; i < argc; ++i) {
+        if (CompareStringOrdinal(argv[i], -1, kServiceInstallSwitch, -1, TRUE) == CSTR_EQUAL) {
+            found = true;
+            break;
+        }
+    }
+    LocalFree(argv);
+    return found;
+}
+
+std::wstring ExpectedServiceBinaryPath() {
+    const std::wstring directory = ModuleDirectory();
+    if (directory.empty()) return {};
+    return L"\"" + directory + L"\\engine\\windhawk.exe\" -service";
+}
+
+// 服务存在、且 ImagePath 正好指向本目录的引擎，才算“这边已经装好了”。
+// 便携包被挪到别的盘/别的目录时这里会返回 false，于是重新校准一次。
+bool EngineServicePointsHere() {
+    const std::wstring expected = ExpectedServiceBinaryPath();
+    if (expected.empty()) return false;
+    const SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    if (!manager) return false;
+    bool matches = false;
+    const SC_HANDLE service = OpenServiceW(manager, kEngineService, SERVICE_QUERY_CONFIG);
+    if (service) {
+        DWORD needed = 0;
+        QueryServiceConfigW(service, nullptr, 0, &needed);
+        if (needed) {
+            std::vector<BYTE> buffer(needed);
+            auto* config = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buffer.data());
+            if (QueryServiceConfigW(service, config, needed, &needed) && config->lpBinaryPathName) {
+                matches = CompareStringOrdinal(config->lpBinaryPathName, -1, expected.c_str(), -1, TRUE) == CSTR_EQUAL;
+            }
+        }
+        CloseServiceHandle(service);
+    }
+    CloseServiceHandle(manager);
+    return matches;
+}
+
+// 提权分支：创建/重指服务，按需启动，配置崩溃重启，并隐藏内核自带的托盘图标。
+int InstallEngineServiceElevated() {
+    const std::wstring directory = ModuleDirectory();
+    if (directory.empty()) return 2;
+    const std::wstring binaryPath = ExpectedServiceBinaryPath();
+    const std::wstring engineExecutable = directory + L"\\engine\\windhawk.exe";
+    if (GetFileAttributesW(engineExecutable.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        diag::Log("app", "engine service install aborted: engine payload missing");
+        return 3;
+    }
+    const SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE);
+    if (!manager) {
+        diag::Log("app", "engine service install aborted: SCM open failed");
+        return 4;
+    }
+    int code = 0;
+    SC_HANDLE service = OpenServiceW(manager, kEngineService,
+        SERVICE_CHANGE_CONFIG | SERVICE_QUERY_CONFIG | SERVICE_STOP);
+    if (service) {
+        if (!ChangeServiceConfigW(service, SERVICE_NO_CHANGE, SERVICE_DEMAND_START, SERVICE_NO_CHANGE,
+                binaryPath.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr, L"Nova Engine")) {
+            diag::Log("app", "engine service repoint failed");
+            code = 5;
+        }
+        CloseServiceHandle(service);
+    } else {
+        service = CreateServiceW(manager, kEngineService, L"Nova Engine",
+            SERVICE_CHANGE_CONFIG | SERVICE_QUERY_CONFIG | SERVICE_STOP,
+            SERVICE_WIN32_OWN_PROCESS, SERVICE_DEMAND_START, SERVICE_ERROR_NORMAL,
+            binaryPath.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr);
+        if (!service) {
+            diag::Log("app", "engine service create failed");
+            code = 6;
+        } else {
+            CloseServiceHandle(service);
+        }
+    }
+    CloseServiceHandle(manager);
+    if (code) return code;
+    const SC_HANDLE failureManager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    if (failureManager) {
+        const SC_HANDLE failureService = OpenServiceW(failureManager, kEngineService, SERVICE_CHANGE_CONFIG);
+        if (failureService) {
+            // 崩溃后 1s / 5s / 10s 重启，失败计数一天后清零。
+            SC_ACTION actions[3] = {{SC_ACTION_RESTART, 1000}, {SC_ACTION_RESTART, 5000}, {SC_ACTION_RESTART, 10000}};
+            SERVICE_FAILURE_ACTIONSW failure{};
+            failure.dwResetPeriod = 86400;
+            failure.cActions = 3;
+            failure.lpsaActions = actions;
+            ChangeServiceConfig2W(failureService, SERVICE_CONFIG_FAILURE_ACTIONS, &failure);
+            CloseServiceHandle(failureService);
+        }
+        CloseServiceHandle(failureManager);
+    }
+    // Portable=0 时应用设置读注册表，托盘只保留 Nova：把内核自己的图标关掉。
+    HKEY key = nullptr;
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\NovaEngine\\Settings", 0, nullptr, 0,
+            KEY_SET_VALUE, nullptr, &key, nullptr) == ERROR_SUCCESS) {
+        const DWORD one = 1;
+        RegSetValueExW(key, L"HideTrayIcon", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&one), sizeof(one));
+        RegCloseKey(key);
+    }
+    diag::Log("app", "engine service registered for " + lume::text::Utf8(directory));
+    return 0;
+}
+
+bool RelaunchElevatedForServiceInstall() {
+    std::wstring executable(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
+    if (!length || length >= executable.size()) return false;
+    executable.resize(length);
+    SHELLEXECUTEINFOW info{};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
+    info.lpVerb = L"runas";
+    info.lpFile = executable.c_str();
+    info.lpParameters = kServiceInstallSwitch;
+    info.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&info)) {
+        diag::Log("app", "engine service install elevation declined");
+        return false;
+    }
+    DWORD exitCode = static_cast<DWORD>(-1);
+    if (info.hProcess) {
+        WaitForSingleObject(info.hProcess, 120000);
+        GetExitCodeProcess(info.hProcess, &exitCode);
+        CloseHandle(info.hProcess);
+    }
+    return exitCode == 0;
+}
+
+}  // namespace
+
+int EnsureEngineServiceReady() {
+    // 提权分支：什么都不创建，装完服务就带着退出码结束。
+    if (IsServiceInstallInvocation()) return InstallEngineServiceElevated();
+    if (EngineServicePointsHere()) return -1;
+    diag::Log("app", "engine service missing or pointing at another folder; requesting elevation");
+    if (RelaunchElevatedForServiceInstall()) {
+        diag::Log("app", EngineServicePointsHere() ? "engine service ready for this folder"
+                                                   : "engine service still not pointing here");
+    }
+    return -1;
+}
+
 bool SetWindhawkEngineRunning(bool running) {
     const SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!manager) return false;

@@ -22,6 +22,15 @@ std::string RunWindhawkMcp(const std::string& script, unsigned timeoutMs);
 // when every injected module unloads from the target processes.
 // Returns false when the caller lacks the rights to control the service.
 bool SetWindhawkEngineRunning(bool running);
+// Portable-package first run: the folder has no installer, so the injection
+// service must be created or repointed to <this folder>\engine\windhawk.exe the
+// first time the app starts somewhere new. The check itself needs no rights; a
+// mismatch re-launches this executable with --engine-service-install through
+// UAC and waits for it, keeping the window process itself non-elevated (an
+// elevated shell cannot create its WebView2 controller). Returns -1 when the
+// caller should keep starting normally, or the exit code this process must
+// terminate with when it is itself the elevated installer branch.
+int EnsureEngineServiceReady();
 // Appends the shell's own executable to every mod's custom exclusion list.
 // The engine otherwise injects windhawk.dll into this process as well, and a
 // mod that does not expect to run inside the shell takes the whole app down at
