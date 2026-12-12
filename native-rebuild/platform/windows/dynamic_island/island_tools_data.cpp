@@ -105,7 +105,7 @@ std::uint64_t ImageHash(const std::vector<unsigned char>& bytes){
 void SealImage(IslandClip& clip){if(!clip.image.empty()){clip.imageBytes=clip.image.size();clip.imageHash=ImageHash(clip.image);}}
 bool WriteProtected(const std::filesystem::path& file,const unsigned char* data,std::size_t size){
     DATA_BLOB source{static_cast<DWORD>(size),const_cast<BYTE*>(data)},encrypted{};
-    if(!CryptProtectData(&source,L"Lume island tools",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&encrypted))return false;
+    if(!CryptProtectData(&source,L"Nova island tools",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&encrypted))return false;
     struct Release{BYTE* p;~Release(){LocalFree(p);}}release{encrypted.pbData};
     std::error_code error;std::filesystem::create_directories(file.parent_path(),error);if(error)return false;
     const auto temporary=file.wstring()+L"."+std::to_wstring(GetCurrentProcessId())+L".tmp";

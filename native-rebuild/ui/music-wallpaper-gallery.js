@@ -12,9 +12,9 @@ export const MUSIC_BACKGROUND_SOURCE_ICONS=Object.freeze({
   local:icon('<path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2"/><circle cx="13" cy="7" r="1" fill="currentColor"/><rect x="8" y="2" width="14" height="14" rx="2"/>'),
 });
 const TEXT={
-  title:'\u9009\u62e9 Lume \u58c1\u7eb8',refresh:'\u5237\u65b0\u58c1\u7eb8\u5217\u8868',close:'\u5173\u95ed\u58c1\u7eb8\u9009\u62e9',
+  title:'\u9009\u62e9 Nova \u58c1\u7eb8',refresh:'\u5237\u65b0\u58c1\u7eb8\u5217\u8868',close:'\u5173\u95ed\u58c1\u7eb8\u9009\u62e9',
   loading:'\u6b63\u5728\u8bfb\u53d6\u58c1\u7eb8\u2026',applying:'\u6b63\u5728\u5e94\u7528\u58c1\u7eb8',
-  empty:'\u8fd8\u6ca1\u6709\u672c\u5730\u58c1\u7eb8',loadError:'\u6682\u65f6\u65e0\u6cd5\u8bfb\u53d6 Lume \u58c1\u7eb8\uff0c\u8bf7\u91cd\u8bd5\u3002',
+  empty:'\u8fd8\u6ca1\u6709\u672c\u5730\u58c1\u7eb8',loadError:'\u6682\u65f6\u65e0\u6cd5\u8bfb\u53d6 Nova \u58c1\u7eb8\uff0c\u8bf7\u91cd\u8bd5\u3002',
   selectError:'\u8fd9\u5f20\u58c1\u7eb8\u6682\u65f6\u65e0\u6cd5\u4f7f\u7528\uff0c\u53ef\u80fd\u5df2\u88ab\u79fb\u9664\u3002\u8bf7\u5237\u65b0\u5217\u8868\u540e\u91cd\u8bd5\u3002',
   more:'\u52a0\u8f7d\u66f4\u591a',use:'\u4f7f\u7528\u58c1\u7eb8\uff1a',video:'\u52a8\u6001',image:'\u9759\u6001',
 };

@@ -51,7 +51,7 @@ test('player panel follows the four original tabs and exposes only real settings
   assert.equal(f.root.querySelector('.MusicLyricsBody'),null);
   for(const control of f.root.querySelectorAll('[data-music-unavailable]'))assert.ok(control.disabled);
   f.tab('account');assert.match(f.find('[data-music-panel-content="account"]').textContent,/游客/);
-  assert.equal(f.root.querySelector('[data-music-action="logout"]'),null,'Lume sign-in is not a provider account');
+  assert.equal(f.root.querySelector('[data-music-action="logout"]'),null,'Nova sign-in is not a provider account');
 });
 
 test('Lumiere uses its original colors without changing other style preferences',{skip:!jsdomPath},t=>{

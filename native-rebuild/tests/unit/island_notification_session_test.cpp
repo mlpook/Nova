@@ -316,7 +316,7 @@ void CheckSquidwardPresentation(layer::Context& policy) {
     context.secondOfMinute=55;context.nowMs+=1000;session.PollNotifications();
     mirrored(true,"retimed-again-same-day");
     Check(voiceStarts==6&&voiceStops==5&&voicePlaying,
-        "a second distinct time on the same day also starts once without restarting Lume");
+        "a second distinct time on the same day also starts once without restarting Nova");
     Saved(session,"offWorkTime","18:00");
     Saved(session,"offWorkTime","18:01");
     Saved(session,"offWorkTime","18:02");

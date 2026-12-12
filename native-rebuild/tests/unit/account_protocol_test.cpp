@@ -120,9 +120,9 @@ int main() {
     const std::wstring commandKey = L"Software\\Classes\\lume\\shell\\open\\command";
     registry.values[{commandKey, L""}] = L"\"D:\\old\\Electron.exe\" \"%1\"";
     registry.values[{commandKey, L"DelegateExecute"}] = L"old-handler";
-    const std::wstring exe = L"C:\\Program Files\\Lume\\LumeShell.exe";
+    const std::wstring exe = L"C:\\Program Files\\Nova\\LumeShell.exe";
     Expect(EnsureLoginProtocol(registry, exe), "explicit user login repairs old per-user override");
-    Expect(registry.values[{commandKey, L""}] == L"\"C:\\Program Files\\Lume\\LumeShell.exe\" --login-callback \"%1\"",
+    Expect(registry.values[{commandKey, L""}] == L"\"C:\\Program Files\\Nova\\LumeShell.exe\" --login-callback \"%1\"",
         "fixed executable and callback arguments");
     Expect(registry.values[{L"Software\\Classes\\lume", L"URL Protocol"}].empty(), "URL Protocol marker");
     Expect(!registry.values.count({commandKey, L"DelegateExecute"}), "stale delegate cannot override fixed command");

@@ -55,7 +55,7 @@ struct Cipher {
     }
     bool Initialize(const unsigned char* master, const unsigned char* salt, const char* purpose) {
         Secret extracted(32), derived(32);
-        std::string info = std::string("Lume encrypted wallpaper v1 ") + purpose;
+        std::string info = std::string("Nova encrypted wallpaper v1 ") + purpose;
         info.push_back('\1');
         return Hmac(salt, 32, master, 32, extracted.bytes.data()) &&
             Hmac(extracted.bytes.data(), 32, reinterpret_cast<const unsigned char*>(info.data()),
@@ -111,7 +111,7 @@ inline bool Reencrypt(HANDLE input, HANDLE keyFile, std::uint64_t physical,
         !headerCipher.Decrypt(nullptr, 0, nullptr, header.data() + 84, header.data(), 96, header.data() + 96))
         return false;
     SecureZeroMemory(master.bytes.data(), master.bytes.size());
-    constexpr char domain[] = "Lume wallpaper record v1";
+    constexpr char domain[] = "Nova wallpaper record v1";
     std::array<unsigned char, sizeof(domain) + 24> aad{};
     std::memcpy(aad.data(), domain, sizeof(domain));
     Secret buffer(256 * 1024), ciphertext(256 * 1024 + 16);

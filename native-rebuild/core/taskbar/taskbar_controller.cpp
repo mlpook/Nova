@@ -189,7 +189,7 @@ bool Controller::ApplyVisibility(bool fullyHidden) {
             next.hiddenTaskbars.erase(next.hiddenTaskbars.begin() + static_cast<std::ptrdiff_t>(i));
             if (!Save(std::move(next))) return false;
         }
-        // Repair orphans once whenever full hiding ends (or Lume starts), not on
+        // Repair orphans once whenever full hiding ends (or Nova starts), not on
         // every maintenance tick, so another tool's own hiding is left alone.
         if (ok && !orphansRepaired_) { port_.RepairHidden(); orphansRepaired_ = true; }
         return ok ? true : Fail(Error::Recovery);

@@ -8,12 +8,12 @@
 namespace lume::shell {
 // A single zip the user can send when something goes wrong, so the problem
 // can be found from evidence instead of a description: system, GPU, display
-// and taskbar environment, Lume's process tree, every module's current state,
-// Lume's runtime log, bounded wallpaper resource history and crash dumps, Windows' own crash records for Lume
+// and taskbar environment, Nova's process tree, every module's current state,
+// Nova's runtime log, bounded wallpaper resource history and crash dumps, Windows' own crash records for Nova
 // processes, and the user's preference files. Account data, music accounts,
 // weather location and anything credential-like are never included.
 struct DiagnosticReportInput {
-    std::filesystem::path dataDirectory;  // Lume's Data folder.
+    std::filesystem::path dataDirectory;  // Nova's Data folder.
     std::filesystem::path logDirectory;   // diag::Directory().
     std::filesystem::path installDirectory;
     std::filesystem::path outputDirectory;  // Empty: the user's desktop. Keeps at most 5 own reports / 160 MiB.

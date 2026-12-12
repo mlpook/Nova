@@ -74,7 +74,7 @@ public:
         Require(removed >= 1, "关闭开机启动时移除登录计划任务");
         const auto legacy = EnabledStartupEntry(L"\"" + executable.substr(0, executable.find_last_of(L"\\/") + 1) +
                                                  L"lume.exe\" -tray-only");
-        seed(L"Lume", legacy);
+        seed(L"Nova", legacy);
         Require(port->Write(enabled) && port->Read(actual) && SameStartupEntry(actual, enabled),
                 "同目录旧入口可迁移为原生命令");
         Require(port->Write(legacy) && port->Read(actual) && SameStartupEntry(actual, legacy),
@@ -82,7 +82,7 @@ public:
         Require(port->Write({}) && port->Read(actual) && !actual.exists, "明确关闭删除同目录旧入口");
         for (const auto& unknown : {foreign, StartupEntry{true, REG_BINARY, {0, 1, 2, 255}},
                                    EnabledStartupEntry(L"\"C:\\Other\\lume.exe\" -tray-only")}) {
-            seed(L"Lume", unknown);
+            seed(L"Nova", unknown);
             Require(!port->Write(enabled) && port->Read(actual) && SameStartupEntry(actual, unknown),
                     "生产适配器不能覆盖同名无关程序");
             Require(!port->Write({}) && port->Read(actual) && SameStartupEntry(actual, unknown),

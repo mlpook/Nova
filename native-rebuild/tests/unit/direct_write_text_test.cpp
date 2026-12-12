@@ -88,7 +88,7 @@ void Layout() {
     const auto multiline = dw::Measure(L"one two three four five six seven", 75, style);
     // Metrics include the trailing space at a wrapped line's end.
     Check(multiline.Width <= 80 && multiline.Height > one.Height * 2, "narrow layout wraps and measures multiple lines");
-    style.family = L"Lume deliberately missing family"; style.weight = 700; style.italic = true;
+    style.family = L"Nova deliberately missing family"; style.weight = 700; style.italic = true;
     Check(dw::Measure(L"中文 fallback", 300, style).Width > 20, "missing family still gets DirectWrite font fallback");
     Check(dw::Measure(L"", 300, style).Width == 0, "empty text has zero measured width");
     style.flags = DT_SINGLELINE;

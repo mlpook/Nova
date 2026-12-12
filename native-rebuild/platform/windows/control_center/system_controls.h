@@ -19,7 +19,7 @@ struct State {
     // Mobile hotspot. available=false: reason explains (no network, unsupported).
     bool hotspotAvailable = false, hotspotOn = false;
     std::wstring hotspotReason;
-    // Lume's airplane mode: every radio off. Windows has no public API for the
+    // Nova's airplane mode: every radio off. Windows has no public API for the
     // system airplane switch; available needs at least one radio.
     bool airplaneAvailable = false, airplaneOn = false;
     bool audioAvailable = false, muted = false;

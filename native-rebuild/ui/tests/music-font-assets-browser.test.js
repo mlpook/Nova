@@ -64,7 +64,7 @@ test('real imported font decodes per document, paints all available modes and re
         window.asset=asset;
         window.state={lines:Array.from({length:12},(_,i)=>({startTime:i*6,endTime:i*6+6,
           fullText:'A melody through the night',translation:'',words:[]})),
-          current:{id:'font-fixture',title:'Font test',artist:'Lume',album:'',artwork:''},
+          current:{id:'font-fixture',title:'Font test',artist:'Nova',album:'',artwork:''},
           currentTime:25,activeLineIndex:4,duration:72,playing:false,visible:true,
           preferences:{...DEFAULT_MUSIC_PREFERENCES,mode,fontFamily:'Arial'}};
         window.controller=mountMusicVisualizer(document.getElementById('host'),{

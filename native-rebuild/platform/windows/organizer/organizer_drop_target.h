@@ -34,7 +34,7 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
-// Creates or refreshes %LOCALAPPDATA%\Lume\shell-items\<name>.lnk pointing at a
+// Creates or refreshes %LOCALAPPDATA%\Nova\shell-items\<name>.lnk pointing at a
 // shell location given by parsing name (for example "::{645FF040-...}" for the
 // Recycle Bin). The shortcut opens and draws like the location itself, so it
 // can be pinned like any file. Returns its normalized UTF-8 path. Needs COM.

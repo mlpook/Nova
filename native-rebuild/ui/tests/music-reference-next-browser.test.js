@@ -48,7 +48,7 @@ test('newer Folia renderers (群唱, 镜台, 时计) paint real Edge frames thro
         window.addEventListener('message',event=>messages.push(event.data));
         window.fixture={lines:Array.from({length:12},(_,i)=>({startTime:i*6,endTime:i*6+6,
           fullText:['风穿过了山谷','窗外亮起微光','A melody through the night'][i%3],words:[],translation:''})),
-          current:{id:'reference-fixture',title:'山间来信',artist:'Lume',album:'Reference',artwork:'assets/music/forest.webp'},
+          current:{id:'reference-fixture',title:'山间来信',artist:'Nova',album:'Reference',artwork:'assets/music/forest.webp'},
           currentTime:25,activeLineIndex:4,duration:72,playing:true,visible:true};
         const frame=document.createElement('iframe');frame.id='stage';frame.style.cssText='width:100%;height:100%;border:0;display:block';
         frame.setAttribute('sandbox','allow-scripts allow-same-origin');

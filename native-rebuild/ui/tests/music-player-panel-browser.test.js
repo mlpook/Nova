@@ -51,7 +51,7 @@ test('真实 Edge 验证播放器右侧面板的 tab、关闭焦点、iframe 连
       const {initialMusicState}=await import('./music.js');
       const {query,nav,lyrics,score,...native}=initialMusicState();
       const {validHostMessage}=await import('./bridge.js');
-      const track={id:'panel-fixture',title:'Panel fixture',artist:'Lume',album:'Reference',
+      const track={id:'panel-fixture',title:'Panel fixture',artist:'Nova',album:'Reference',
         source:'C:/Music/panel-fixture.mp3',artwork:'',duration:180};
       window.panelSnapshot={...native,version:1,type:'music-state',session:22,revision:1,
         pageOpen:true,pageVisible:true,status:'paused',playing:false,current:track,queue:[track],

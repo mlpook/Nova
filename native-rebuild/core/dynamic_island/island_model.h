@@ -21,7 +21,7 @@ struct Media {
     double position = 0, duration = 0;
     float energy = 0;
     std::array<float, 16> spectrum{};
-    std::string app;  // UTF-8 AppUserModelID of the playing program; empty for Lume's own player.
+    std::string app;  // UTF-8 AppUserModelID of the playing program; empty for Nova's own player.
     // Timed lines of the track, shared and immutable; null without lyrics or
     // when position is not the true playback position. The island picks the
     // line itself from position, carried forward while playing.

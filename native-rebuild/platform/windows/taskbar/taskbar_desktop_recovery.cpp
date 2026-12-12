@@ -170,7 +170,7 @@ int Recovery::Tick(HWND settledDesktop, bool suppressed) {
         if (IsHungAppWindow(window)) return TRUE;
         if (!CanRepair(Read(window, s.desktop, s.shell), false, false)) return TRUE;
         // Explorer owns this HWND. Never synchronously wait for its window
-        // thread from Lume's UI thread; acceptance is verified on a later tick.
+        // thread from Nova's UI thread; acceptance is verified on a later tick.
         constexpr UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
         if (SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, flags)) {
             s.pending.push_back({window, s.desktop, s.shell, GetTickCount64()});

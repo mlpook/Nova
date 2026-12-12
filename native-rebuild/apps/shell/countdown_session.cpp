@@ -67,7 +67,7 @@ struct CountdownSession::Impl{
         filePath(shell.Path().empty()?std::string{}:shell.Path()+".event"),stored(Load(shell.Files(),filePath)){}
     WidgetShellPorts Ports(){
         WidgetShellPorts ports;
-        ports.type="countdown";ports.windowTitle=L"Lume 倒数日";
+        ports.type="countdown";ports.windowTitle=L"Nova 倒数日";
         ports.enable=ui::PageCommand::CountdownEnable;ports.disable=ui::PageCommand::CountdownDisable;
         ports.liquid=ui::PageCommand::CountdownLiquidGlass;ports.frosted=ui::PageCommand::CountdownFrostedGlass;ports.none=ui::PageCommand::CountdownMaterialNone;
         ports.reset=ui::PageCommand::CountdownReset;

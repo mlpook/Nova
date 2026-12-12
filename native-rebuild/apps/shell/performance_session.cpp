@@ -56,7 +56,7 @@ struct PerformanceSession::Impl{
         path(std::move(path)),notify(std::move(notify)),openSettings(std::move(settings)),
         store(files?*files:localFiles,Limits),loaded(Unified(store.Load(this->path))),prefs(loaded.value),
         lookFiles(files?*files:localFiles),lookPath(this->path.empty()?std::string{}:this->path+".look"),look(LoadLook(lookFiles,lookPath)),
-        window(instance,L"Lume 性能",Limits,Ports()),monitor([this]{
+        window(instance,L"Nova 性能",Limits,Ports()),monitor([this]{
             const auto hwnd=target.load();
             if(hwnd&&!pending.exchange(true)&&!PostMessageW(hwnd,NativeWidgetWindow::UpdateMessage,0,0))pending=false;
         }){}

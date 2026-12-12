@@ -10,7 +10,7 @@ class MissingVariableFamily : public FontFamily {
 public:
     explicit MissingVariableFamily(const WCHAR* name)
         : FontFamily(wcscmp(name, L"Segoe UI Variable Text") == 0
-            ? L"Lume deliberately missing font 96342" : name) {}
+            ? L"Nova deliberately missing font 96342" : name) {}
 };
 }
 #define FontFamily MissingVariableFamily

@@ -2,7 +2,7 @@
 #include <windows.h>
 #include <cwchar>
 
-// Names Lume's windows use to recognise each other: window properties and
+// Names Nova's windows use to recognise each other: window properties and
 // class names that more than one file (or process: the material DLL, the
 // minimize hook, the installer's shutdown helper) depends on. Changing a
 // value here changes it for every user at once; the values are a contract
@@ -19,7 +19,7 @@ inline constexpr wchar_t DesktopBottomProp[] = L"LumeDesktopBottom";
 // A desktop widget that holds desktop icons (the icon organizer): it stays
 // above every ordinary widget and below the Dock, whatever was clicked last.
 inline constexpr wchar_t DesktopShelfProp[] = L"LumeDesktopShelf";
-// A Lume window that takes dropped files (the island's file tray, the 时光
+// A Nova window that takes dropped files (the island's file tray, the 时光
 // widget, the Dock icon layer): an icon dragged out of the organizer is handed to it as a file,
 // as to another program, instead of being kept back as over the desktop.
 inline constexpr wchar_t FileDropProp[] = L"LumeFileDrop";

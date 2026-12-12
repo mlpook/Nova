@@ -4,7 +4,7 @@
 #include <string>
 #include <string_view>
 
-// Lume's own runtime log, kept so a user's diagnostic report carries what
+// Nova's own runtime log, kept so a user's diagnostic report carries what
 // happened before a problem instead of a description of it. One line per
 // event, local time and thread id first; never credentials, tokens or URLs
 // with query strings. Thread safe; every call is best effort and silent.

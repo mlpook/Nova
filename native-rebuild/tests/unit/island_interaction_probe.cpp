@@ -56,7 +56,7 @@ void Inputs(IslandWindow& island) {
     state.media.available = true;
     state.media.playing = false;
     state.media.title = L"Interaction probe";
-    state.media.artist = L"Lume";
+    state.media.artist = L"Nova";
     state.media.duration = 180;
     state.media.position = 45;
     state.time = L"10:08";
@@ -67,7 +67,7 @@ void Inputs(IslandWindow& island) {
     weather.temperature = 18;
     weather.high = 22;
     weather.low = 12;
-    weather.city = L"Lume";
+    weather.city = L"Nova";
     weather.condition = L"Cloudy";
     weather.code = 3;
     island.SetWeather(weather);

@@ -601,7 +601,7 @@ void ResumeRecovery(const fs::path& executable,const fs::path& video,const fs::p
     if(players.size()!=1){session.Shutdown();return;}
     Send(session,Action::Resume,display);
     Expect(Wait([&]{return HasScreenState(session,display,"playing")&&probe.Property("pause")==Json(false);}),"manual resume starts the actual timeline");
-    Expect(probe.Request(Json::array({"set_property","pause",true}))==Json(true),"inject player pause drift without changing Lume intent");
+    Expect(probe.Request(Json::array({"set_property","pause",true}))==Json(true),"inject player pause drift without changing Nova intent");
     SendMessageW(hidden,WM_POWERBROADCAST,PBT_APMPOWERSTATUSCHANGE,0);
     Expect(Wait([&]{return probe.Property("pause")==Json(false);}),"a lost pause acknowledgement cannot strand playback on returning to desktop");
     Send(session,Action::Pause,display);

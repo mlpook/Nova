@@ -1,6 +1,6 @@
 // Local diagnostic probe for the music providers. Not shipped and not a test.
 //
-// Reads the signed-in accounts under %LOCALAPPDATA%\Lume\music-accounts (DPAPI,
+// Reads the signed-in accounts under %LOCALAPPDATA%\Nova\music-accounts (DPAPI,
 // same Windows user), then issues read-only requests through the production
 // provider code: profile/membership, a search, and audio resolution at every
 // quality level. Every request and response is written redacted to a JSON
@@ -264,7 +264,7 @@ int main(int argc, char** argv) {
     const bool playCheck = argc > 3 && std::string(argv[3]) == "--play";
     wchar_t local[32768]{};
     if (!GetEnvironmentVariableW(L"LOCALAPPDATA", local, 32768)) return 2;
-    const auto root = std::filesystem::path(local) / L"Lume" / L"music-accounts";
+    const auto root = std::filesystem::path(local) / L"Nova" / L"music-accounts";
     const auth::Cancelled never = [] { return false; };
     // One engine for every load, as the music host process uses it.
     WindowsAudioEngine engine;

@@ -68,7 +68,7 @@ void PostMenuKey(HWND owner,UINT key) {
     PostMessageW(owner,WM_KEYDOWN,key,scan|1);PostMessageW(owner,WM_KEYUP,key,scan|0xc0000001u);
 }
 void CloseMenus(HWND owner){
-    // These are Lume popup windows with their own modal loop, not HMENUs.
+    // These are Nova popup windows with their own modal loop, not HMENUs.
     for(const auto window:NativeMenus(owner))PostMessageW(window,WM_CLOSE,0,0);
 }
 struct PopupDriver {

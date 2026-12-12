@@ -69,7 +69,7 @@ bool Writable(const std::filesystem::path& folder);
 // The user's data lives beside the program by default (<install>\Data). A folder
 // chosen in Settings is kept in HKCU so it survives the move itself; the
 // per-user folder remains the fallback when the install folder is read-only.
-constexpr wchar_t DataKey[] = L"Software\\Lume";
+constexpr wchar_t DataKey[] = L"Software\\Nova";
 constexpr wchar_t DataValue[] = L"DataDirectory";
 constexpr wchar_t PendingValue[] = L"PendingDataDirectory";
 std::wstring ModuleFolder() {
@@ -104,7 +104,7 @@ std::filesystem::path LegacyDataRoot() {
     wchar_t value[32768]{};
     const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", value, static_cast<DWORD>(std::size(value)));
     if (!length || length >= std::size(value)) return {};
-    return std::filesystem::path(value) / L"Lume";
+    return std::filesystem::path(value) / L"Nova";
 }
 const std::wstring& DataRootWide() {
     static const std::wstring root = [] {

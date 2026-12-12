@@ -444,7 +444,7 @@ float TaskbarButtonX(Animation& a,HWND tray,float fallback) {
     CoUninitialize();
     return result;
 }
-// With Lume's Dock running on the monitor, windows fly into its right end,
+// With Nova's Dock running on the monitor, windows fly into its right end,
 // where the minimized window's thumbnail appears, instead of the taskbar.
 // The bar is 100 DIPs tall; icons are 58 with 21 below and 24 of padding.
 bool DockTarget(HMONITOR monitor,HWND window,Rect& out) {
@@ -889,8 +889,8 @@ bool Start(HWND target,Kind kind,Origin origin=Origin::Command) {
         const auto monitor=MonitorFromWindow(target,MONITOR_DEFAULTTONEAREST);
         HWND tray=Taskbar(monitor);
         APPBARDATA data{};data.cbSize=sizeof(data);data.hWnd=tray;
-        // Lume's "completely hidden" taskbar is hidden, transparent and click-
-        // through; revealing it would flash it until Lume hides it again.
+        // Nova's "completely hidden" taskbar is hidden, transparent and click-
+        // through; revealing it would flash it until Nova hides it again.
         const bool lumeHidden=tray && (!IsWindowVisible(tray) ||
             (GetWindowLongPtrW(tray,GWL_EXSTYLE)&WS_EX_TRANSPARENT));
         if (tray && !lumeHidden && (SHAppBarMessage(ABM_GETSTATE,&data)&ABS_AUTOHIDE)) {

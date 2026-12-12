@@ -22,7 +22,7 @@ struct SpectrumSession::Impl{
     Impl(HINSTANCE instance,std::string path,Notify notify,std::function<void()> settings,settings::IFileStore* files):
         path(std::move(path)),notify(std::move(notify)),openSettings(std::move(settings)),
         store(files?*files:localFiles),loaded(store.Load(this->path)),prefs(loaded.value),
-        window(instance,L"Lume 音频频谱",WindowLimits,Ports()),capture([this]{
+        window(instance,L"Nova 音频频谱",WindowLimits,Ports()),capture([this]{
             const auto hwnd=target.load();
             if(hwnd&&!pending.exchange(true)&&!PostMessageW(hwnd,NativeWidgetWindow::UpdateMessage,0,0))pending=false;
         }){}

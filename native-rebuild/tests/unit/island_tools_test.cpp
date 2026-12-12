@@ -190,7 +190,7 @@ void ToolsPreferencesScenario(){
         if(i<2)row["id"]=std::uint64_t(7);value["history"].push_back(std::move(row));
     }
     auto bytes=json::to_cbor(value);DATA_BLOB source{static_cast<DWORD>(bytes.size()),bytes.data()},encrypted{};
-    Check(CryptProtectData(&source,L"Lume island tools",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&encrypted)!=FALSE,"legacy fixture encrypts");
+    Check(CryptProtectData(&source,L"Nova island tools",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&encrypted)!=FALSE,"legacy fixture encrypts");
     {std::ofstream output(file,std::ios::binary);output.write(reinterpret_cast<const char*>(encrypted.pbData),encrypted.cbData);}LocalFree(encrypted.pbData);
     std::vector<std::uint64_t> ids;
     {IslandToolsData migrated(file);
@@ -209,7 +209,7 @@ void ToolsPreferencesScenario(){
      old["history"].push_back({{"kind",2},{"text",""},{"effect",DROPEFFECT_COPY},{"imageType",0},{"files",json::array()},{"image",json::binary(image)}});
      old["history"].push_back({{"kind",0},{"text","beside the image"},{"effect",DROPEFFECT_COPY},{"imageType",0},{"files",json::array()},{"image",json::binary({})}});
      auto plain=json::to_cbor(old);DATA_BLOB in{static_cast<DWORD>(plain.size()),plain.data()},out{};
-     Check(CryptProtectData(&in,L"Lume island tools",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out)!=FALSE,"embedded fixture encrypts");
+     Check(CryptProtectData(&in,L"Nova island tools",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out)!=FALSE,"embedded fixture encrypts");
      {std::ofstream output(embedded,std::ios::binary);output.write(reinterpret_cast<const char*>(out.pbData),out.cbData);}LocalFree(out.pbData);
      std::uint64_t imageId=0;
      {IslandToolsData moved(embedded);
@@ -298,7 +298,7 @@ void Scenario(){
     PendingImagesScenario();
     {
         WidgetCanvas canvas;WidgetBitmap mark;
-        Check(canvas.Begin(32,32,192)&&canvas.ImageResource(6209,{0,0,32,32})&&canvas.Finish(mark),"extracted Lume mark decodes from the product resource");
+        Check(canvas.Begin(32,32,192)&&canvas.ImageResource(6209,{0,0,32,32})&&canvas.Finish(mark),"extracted Nova mark decodes from the product resource");
         unsigned opaque=0,transparent=0;
         for(const auto pixel:mark.pixels){
             const auto alpha=pixel>>24;
@@ -459,7 +459,7 @@ void Scenario(){
         Click(owner,330,169);island.Settle();
         for(const auto& path:files)Check(std::filesystem::exists(path),"clearing staging leaves original files intact");
         Save(island,L"files-empty.png");
-        Click(owner,26,14);island.Settle();Check(island.Page()==IslandPage::Music,"Lume mark returns to the components");
+        Click(owner,26,14);island.Settle();Check(island.Page()==IslandPage::Music,"Nova mark returns to the components");
         island.Expand(false);island.Settle();OleDrop(owner,files.front(),island);
         Check(island.Expanded()&&island.Page()==IslandPage::Files,"dropping onto the collapsed island opens the file tray");
         Click(owner,50,169);Pump(20);Check(ReadFiles(owner)==std::vector<std::wstring>{files.front()},"clear removed earlier file references");
@@ -646,6 +646,6 @@ int main(){
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);Scenario();success=true;}
         catch(const std::exception& error){std::cerr<<"FAIL: "<<error.what()<<'\n';}});runner.join();
     if(desktop)CloseDesktop(desktop);SetProcessWindowStation(original);CloseWindowStation(station);
-    if(success)std::cout<<"PASS: separate tools, transparent Lume icon, clipboard history, file staging, copy feedback and lifecycle\n";
+    if(success)std::cout<<"PASS: separate tools, transparent Nova icon, clipboard history, file staging, copy feedback and lifecycle\n";
     return success?0:1;
 }

@@ -81,7 +81,7 @@ test('production browser toggles music and wallpaper surfaces through repeated a
       const {initialMusicState}=await import('./music.js');
       const {query,nav,lyrics,score,...native}=initialMusicState();
       const {validHostMessage}=await import('./bridge.js');
-      const track={id:'fixture',title:'Reference track',artist:'Lume',album:'Test',source:'C:/Music/fixture.mp3',artwork:'',duration:180};
+      const track={id:'fixture',title:'Reference track',artist:'Nova',album:'Test',source:'C:/Music/fixture.mp3',artwork:'',duration:180};
       window.snapshot={...native,version:1,type:'music-state',session:12,revision:1,pageOpen:true,pageVisible:true,
         status:'playing',playing:true,current:track,queue:[track],timeline:{position:36,duration:180},
         capabilities:{canToggle:true,canSeek:true,canNext:true,canPrevious:true}};
@@ -139,7 +139,7 @@ test('production browser toggles music and wallpaper surfaces through repeated a
     await page.evaluate(async()=>{
       const {initialMusicState}=await import('./music.js');
       const {query,nav,lyrics,score,...native}=initialMusicState();
-      const track={id:'fixture',title:'Reference track',artist:'Lume',album:'Test',source:'C:/Music/fixture.mp3',artwork:'',duration:180};
+      const track={id:'fixture',title:'Reference track',artist:'Nova',album:'Test',source:'C:/Music/fixture.mp3',artwork:'',duration:180};
       window.snapshot={...native,version:1,type:'music-state',session:12,revision:1,pageOpen:true,pageVisible:true,
         status:'playing',playing:true,current:track,queue:[track],timeline:{position:36,duration:180},
         capabilities:{canToggle:true,canSeek:true,canNext:true,canPrevious:true}};
@@ -175,9 +175,9 @@ test('production browser toggles music and wallpaper surfaces through repeated a
     const queueVisit=await commandCounts();
     await launcher.click();
     await page.locator('[data-music-root]').waitFor();
-    await publishSnapshot({status:'playing',playing:true,current:{id:'fixture',title:'Reference track',artist:'Lume',
+    await publishSnapshot({status:'playing',playing:true,current:{id:'fixture',title:'Reference track',artist:'Nova',
       album:'Test',source:'C:/Music/fixture.mp3',artwork:'',duration:180},queue:[{id:'fixture',title:'Reference track',
-      artist:'Lume',album:'Test',source:'C:/Music/fixture.mp3',artwork:'',duration:180}],timeline:{position:36,duration:180},
+      artist:'Nova',album:'Test',source:'C:/Music/fixture.mp3',artwork:'',duration:180}],timeline:{position:36,duration:180},
       capabilities:{canToggle:true,canSeek:true,canNext:true,canPrevious:true},error:''});
     await page.evaluate(()=>harness.receive(window.lyricsMessage));
     await page.locator('[data-music-panel-tab="globalSettings"]').press('Escape');
@@ -200,9 +200,9 @@ test('production browser toggles music and wallpaper surfaces through repeated a
     const threeDVisit=await commandCounts();
     await launcher.click();
     await page.locator('[data-music-root]').waitFor();
-    await publishSnapshot({status:'playing',playing:true,current:{id:'fixture',title:'Reference track',artist:'Lume',
+    await publishSnapshot({status:'playing',playing:true,current:{id:'fixture',title:'Reference track',artist:'Nova',
       album:'Test',source:'C:/Music/fixture.mp3',artwork:'',duration:180},queue:[{id:'fixture',title:'Reference track',
-      artist:'Lume',album:'Test',source:'C:/Music/fixture.mp3',artwork:'',duration:180}],timeline:{position:36,duration:180},
+      artist:'Nova',album:'Test',source:'C:/Music/fixture.mp3',artwork:'',duration:180}],timeline:{position:36,duration:180},
       capabilities:{canToggle:true,canSeek:true,canNext:true,canPrevious:true},error:''});
     await page.evaluate(()=>harness.receive(window.lyricsMessage));
     await page.locator('aside [data-music-action="close-panel"]').click();

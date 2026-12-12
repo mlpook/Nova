@@ -650,7 +650,7 @@ bool TodoSheetWindow::Open(HINSTANCE instance,HWND owner,RECT host,unsigned dpi,
     const int height=std::min(MulDiv(state->countdown?countdownHeight:kHeight,static_cast<int>(dpi),96),static_cast<int>(area.bottom-area.top)-MulDiv(32,static_cast<int>(dpi),96));
     const int left=std::clamp(static_cast<int>((host.left+host.right)/2)-width/2,static_cast<int>(area.left),static_cast<int>(area.right)-width);
     const int top=area.top+(area.bottom-area.top-height)/2;
-    auto caption=state->countdown?state->T(L"倒数日",L"Countdown"):state->T(L"Lume 待办",L"Lume task");if(state->existing)caption+=L" · "+todo_ui::Wide(state->existing->title);
+    auto caption=state->countdown?state->T(L"倒数日",L"Countdown"):state->T(L"Nova 待办",L"Nova task");if(state->existing)caption+=L" · "+todo_ui::Wide(state->existing->title);
     state->window=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_CONTROLPARENT,kClass,caption.c_str(),WS_POPUP|WS_CLIPCHILDREN,
         left,top,width,height,owner,nullptr,instance,state.get());if(!state->window)return false;impl_=state;
     window_layer::Register(state->window,window_layer::Kind::ExplicitTool,owner);

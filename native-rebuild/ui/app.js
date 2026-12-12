@@ -1975,8 +1975,8 @@ const unsubscribe = bridge.subscribe((message) => {
     : [issue.module||'',issue.kind||'',issue.expected||'',issue.actual||'',issue.error||''].join('|')):'';
   if(issue&&!showedMismatchNotice&&!announcedDiagnosticFaults.has(issueKey)) {
     announcedDiagnosticFaults.add(issueKey);
-    showNotice(t('Lume 发现组件运行异常，诊断记录已保存。打开“诊断与维护”查看详情。',
-      'Lume detected a component fault and saved diagnostic details. Open Diagnostics & maintenance to review them.'));
+    showNotice(t('Nova 发现组件运行异常，诊断记录已保存。打开“诊断与维护”查看详情。',
+      'Nova detected a component fault and saved diagnostic details. Open Diagnostics & maintenance to review them.'));
   }
   if(message.type==='diagnostics-state'&&diagnosticsRecorder.native().events.length===0&&
       diagnosticsRecorder.native().mismatches.length===0)announcedDiagnosticFaults.clear();

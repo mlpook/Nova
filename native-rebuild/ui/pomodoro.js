@@ -62,7 +62,7 @@ export function pomodoroPage(state,tab='settings'){
     `<div class="settings-details"><h3>${t('功能说明','About this widget')}</h3><p>${h(description)}</p>
       <p>${t('组件上有按钮：开始或暂停、把这一段重新开始。「跳过这一段」和「全部重置」（回到第一轮并清零今天的番茄数）在本页的「计时」里。专注一段结束记一个番茄，跳过的不算。','The widget has buttons to start or pause and to start the phase again. Skip and Reset all (back to the first round, today’s count cleared) are under Timer on this page. A finished focus session counts as one tomato; a skipped one does not.')}</p>
       <p>${t('样式一是长条，样式二是方形；切换形状时窗口会换成对应大小。文字默认白色，可在「组件颜色」中修改。','Style 1 is a strip, style 2 a square; the window takes the matching size when the shape changes. Text is white by default and set with Component color.')}</p>
-      <p>${t('计时只在组件显示时进行：关闭组件会暂停。重新启动 Lume 后，正在进行的一段会回到开头并暂停，今天完成的番茄数保留到当天结束。','The timer runs only while the widget is shown: closing it pauses. After Lume restarts, a phase under way goes back to its start, paused; today’s count is kept until the day ends.')}</p>
+      <p>${t('计时只在组件显示时进行：关闭组件会暂停。重新启动 Nova 后，正在进行的一段会回到开头并暂停，今天完成的番茄数保留到当天结束。','The timer runs only while the widget is shown: closing it pauses. After Nova restarts, a phase under way goes back to its start, paused; today’s count is kept until the day ends.')}</p>
     </div>`;
   return settingsFrame({title:t('番茄钟','Tomato timer'),description,tab,body,status:pomodoroStatus(state),error:state.pomodoroStatus==='error',scope:'pomodoro'});
 }

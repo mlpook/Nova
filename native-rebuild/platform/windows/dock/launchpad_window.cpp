@@ -800,7 +800,7 @@ struct LaunchpadWindow::Impl {
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         wc.lpszClassName = compact ? lume::window_ids::CollectionPopupClass : ClassName;
         if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
-        window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW, wc.lpszClassName, compact ? L"Lume 收纳" : L"Lume 启动台", WS_POPUP,
+        window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW, wc.lpszClassName, compact ? L"Nova 收纳" : L"Nova 启动台", WS_POPUP,
                                  0, 0, 1, 1, nullptr, nullptr, instance, this);
         if (!window) return false;
         window_layer::Register(window,window_layer::Kind::Popup);

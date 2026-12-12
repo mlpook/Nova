@@ -709,7 +709,7 @@ struct GlassCanvas {
     const bool topmost = (GetWindowLongPtrW(glass->owner, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
     window = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT |
         WS_EX_TOOLWINDOW | (topmost ? WS_EX_TOPMOST : 0), lume::window_ids::GlassSurfaceClass,
-        L"Lume Liquid Glass", WS_POPUP, bounds.left, bounds.top, bounds.right - bounds.left,
+        L"Nova Liquid Glass", WS_POPUP, bounds.left, bounds.top, bounds.right - bounds.left,
         bounds.bottom - bounds.top, nullptr, nullptr, MaterialModule(), glass);
     if (!window) return E_FAIL;
     if (!SetPropW(window, L"NonRudeHWND", reinterpret_cast<HANDLE>(TRUE)) ||

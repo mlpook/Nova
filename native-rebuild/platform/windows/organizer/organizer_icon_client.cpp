@@ -60,7 +60,7 @@ std::string Narrow(const std::wstring& value) {
 }
 // The helper keeps slow shell handlers off the widget thread. When it cannot
 // start (security software quarantines or blocks the unsigned LumeIconHost.exe,
-// a broken install), open the item from Lume itself on a short-lived thread,
+// a broken install), open the item from Nova itself on a short-lived thread,
 // as the desktop would, instead of refusing every item.
 bool OpenInProcess(const std::wstring& target,const std::wstring& reason) {
     diag::Log("organizer","icon host unavailable ("+Narrow(reason)+"); opening in process");

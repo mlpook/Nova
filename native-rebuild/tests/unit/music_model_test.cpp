@@ -21,7 +21,7 @@ Track Song(const char* id, double duration) {
     Track track;
     track.id = id;
     track.title = id;
-    track.artist = "Lume test artist";
+    track.artist = "Nova test artist";
     track.duration = duration;
     return track;
 }

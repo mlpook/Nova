@@ -288,8 +288,8 @@ function serviceBanner(state) {
   if (service.status !== "ready" || service.running !== false) return "";
   return `<div class="WhWarn" role="status">
     <strong>${h(t("内核服务没有运行", "The engine service is not running"))}</strong>
-    <span>${h(t("模块现在全部不生效。开机时服务会自动启动，系统也会在 5 分钟内自动把它拉起来；急用可以手动启动 Windhawk 服务后刷新本页。",
-      "No mod is applied right now. The service starts on boot and is restarted automatically within five minutes; start the Windhawk service manually to fix it immediately."))}</span>
+    <span>${h(t("模块现在全部不生效。开机时服务会自动启动，系统也会在 5 分钟内自动把它拉起来；急用可以手动启动模块引擎服务后刷新本页。",
+      "No mod is applied right now. The service starts on boot and is restarted automatically within five minutes; start the module engine service manually to fix it immediately."))}</span>
   </div>`;
 }
 
@@ -335,7 +335,7 @@ export function windhawkPage(state) {
     ${backButton(t("返回桌面美化", "Back to desktop styles"), "view")}
     <div class="WhHeadRow">
       <div>
-        <h2 class="WhTitle">${h(t("Windhawk 模块", "Windhawk modules"))}</h2>
+        <h2 class="WhTitle">${h(t("美化模块", "Beauty modules"))}</h2>
         <p class="WhSub">${status === "ready"
           ? h(t(`已安装 ${all.length} 个 · ${on} 个已启用${updates ? ` · ${updates} 个可更新` : ""}`, `${all.length} installed · ${on} enabled${updates ? ` · ${updates} updatable` : ""}`))
           : h(t("正在读取内核…", "Reading the engine…"))}</p>
@@ -697,8 +697,8 @@ export function windhawkMcp(state) {
     <div class="WhHeadRow">
       <div>
         <h2 class="WhTitle">MCP</h2>
-        <p class="WhSub">${h(t("把 Windhawk 的全部模块能力暴露给支持 MCP 的 AI 客户端（JSON-RPC 2.0，stdio）。",
-          "Expose every Windhawk mod capability to MCP-capable AI clients over JSON-RPC 2.0 on stdio."))}</p>
+        <p class="WhSub">${h(t("把模块引擎的全部模块能力暴露给支持 MCP 的 AI 客户端（JSON-RPC 2.0，stdio）。",
+          "Expose every module engine capability to MCP-capable AI clients over JSON-RPC 2.0 on stdio."))}</p>
       </div>
       <div class="WhHeadActions"><button type="button" class="WhGhost" data-wh-mcp-probe="1">${h(t("检测工具", "Probe tools"))}</button></div>
     </div>
@@ -752,7 +752,7 @@ export function aiTranslateMessages(detail) {
   };
   return [
     { role: "system", content:
-      "你是 Windows 桌面美化工具 Windhawk 模块的本地化译者。把给定的英文文本翻译成简体中文。" +
+      "你是 Windows 桌面美化工具 美化模块的本地化译者。把给定的英文文本翻译成简体中文。" +
       "专有名词保留原文（如 Windows、explorer.exe、TranslucentFlyouts、DPI、Alt+Tab）。" +
       "label 是模块设置项的标签，必须简短，通常不超过 8 个汉字。" +
       "只输出一个 JSON 对象，不要解释、不要代码块围栏，格式：" +

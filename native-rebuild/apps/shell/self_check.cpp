@@ -61,7 +61,7 @@ const char* Arch() {
     return "x64";
 }
 
-// "msvcp140.dll was not found": Lume itself links the runtime statically; the
+// "msvcp140.dll was not found": Nova itself links the runtime statically; the
 // taskbar core uses the copies shipped beside it, and mpv the Windows UCRT.
 SelfCheck Runtime(const fs::path& install) {
     SelfCheck check{"runtime", CheckStatus::Unknown, "运行库（msvcp140 等）", {}, {}};
@@ -97,7 +97,7 @@ SelfCheck Runtime(const fs::path& install) {
     if (!problems.empty()) {
         check.status = CheckStatus::Problem;
         for (const auto& item : problems) check.detail += (check.detail.empty() ? "" : "；") + item;
-        check.fix = "多半是安全软件删除或替换了这些文件：把 Lume 安装目录加入安全软件的信任区后重新安装 Lume。"
+        check.fix = "多半是安全软件删除或替换了这些文件：把 Nova 安装目录加入安全软件的信任区后重新安装 Nova。"
                     "若提示缺少 ucrtbase.dll，请运行 Windows 更新。";
     } else if (checked) {
         check.status = CheckStatus::Ok;
@@ -119,7 +119,7 @@ SelfCheck Wallpaper(const fs::path& install) {
         check.status = CheckStatus::Problem;
         check.detail = "缺少";
         for (const auto& item : missing) check.detail += " " + item;
-        check.fix = "安全软件可能拦截或删除了壁纸播放器：把 Lume 安装目录加入信任区后重新安装 Lume。";
+        check.fix = "安全软件可能拦截或删除了壁纸播放器：把 Nova 安装目录加入信任区后重新安装 Nova。";
     }
     return check;
 }
@@ -136,7 +136,7 @@ SelfCheck Helpers(const fs::path& install) {
     if (!missing.empty()) {
         check.status = CheckStatus::Problem;
         check.detail = "缺少 " + missing + "（图标收纳的图标、本地音乐可能无法使用）";
-        check.fix = "安全软件可能删除了这些文件：把 Lume 安装目录加入信任区后重新安装 Lume。";
+        check.fix = "安全软件可能删除了这些文件：把 Nova 安装目录加入信任区后重新安装 Nova。";
     }
     return check;
 }
@@ -183,8 +183,8 @@ SelfCheck GpuDecode() {
     return check;
 }
 
-// What keeps Lume's transparent taskbar from working: another tool already
-// styling the taskbar, a core from another Lume copy, a missing core file.
+// What keeps Nova's transparent taskbar from working: another tool already
+// styling the taskbar, a core from another Nova copy, a missing core file.
 bool OwnCore(const PROCESSENTRY32W& entry, HANDLE process) {
     if (entry.th32ParentProcessID != GetCurrentProcessId()) return false;
     FILETIME ownerCreated{}, childCreated{}, exited{}, kernel{}, user{};
@@ -240,7 +240,7 @@ SelfCheck Taskbar(const fs::path& install, bool transparency = true) {
                 const auto process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
                 if (process) {
                     if (!OwnCore(entry, process) && QueryFullProcessImageNameW(process, 0, path, &size))
-                        found.insert("另一份 Lume 的任务栏核心（" + Utf8(path) + "）");
+                        found.insert("另一份 Nova 的任务栏核心（" + Utf8(path) + "）");
                     CloseHandle(process);
                 }
             }
@@ -256,11 +256,11 @@ SelfCheck Taskbar(const fs::path& install, bool transparency = true) {
         for (const auto& item : problems) check.detail += (check.detail.empty() ? "" : "；") + item;
         if (!unknownFramework.empty()) check.detail += (check.detail.empty() ? "" : "；") + unknownFramework;
         if (missingFramework || !unknownFramework.empty())
-            check.fix += "请重新启用透明任务栏，Lume 会自动补齐所需框架；若仍失败，请导出诊断报告。";
+            check.fix += "请重新启用透明任务栏，Nova 会自动补齐所需框架；若仍失败，请导出诊断报告。";
         if (!found.empty())
             check.fix += "同时只能有一个程序修改任务栏：退出上面列出的程序（或其开机启动）后，重新打开透明任务栏。";
         if (missingCore)
-            check.fix += "请把 Lume 安装目录加入安全软件信任区后重新安装，以恢复缺少的核心文件。";
+            check.fix += "请把 Nova 安装目录加入安全软件信任区后重新安装，以恢复缺少的核心文件。";
     } else if (!listed) {
         check.status = CheckStatus::Unknown;
         check.detail = "无法列出正在运行的程序";
@@ -318,7 +318,7 @@ void ApplyTaskbarRuntimeState(SelfCheck& check, const nlohmann::json& modules) {
         if (hideApplied) check.detail += std::string("；") + hideDetail;
         check.status = CheckStatus::Problem;
         check.fix += error == "core-restart-required"
-            ? "请保存工作后重启 Windows，再启动当前安装的 Lume；不需要反复切换透明开关。"
+            ? "请保存工作后重启 Windows，再启动当前安装的 Nova；不需要反复切换透明开关。"
             : "请导出问题反馈报告，以核对任务栏背景、运行错误和权限信息。";
     } else if (check.status == CheckStatus::Ok) {
         if (flag("applying") || (flag("enabled") && !flag("running"))) {

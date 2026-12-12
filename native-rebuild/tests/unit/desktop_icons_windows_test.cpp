@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
     shellClass.hInstance = GetModuleHandleW(nullptr); shellClass.lpszClassName = L"SHELLDLL_DefView";
     shellClass.lpfnWndProc = DefWindowProcW;
     Check(RegisterClassExW(&shellClass) != 0, "isolated process-local shell-view class");
-    HWND host = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"STATIC", L"Lume 图标接口验证",
+    HWND host = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"STATIC", L"Nova 图标接口验证",
                                WS_POPUP | WS_VISIBLE, 80, 80, 300, 180, nullptr, nullptr,
                                shellClass.hInstance, nullptr);
     HWND shell = CreateWindowExW(0, shellClass.lpszClassName, L"", WS_CHILD | WS_VISIBLE,

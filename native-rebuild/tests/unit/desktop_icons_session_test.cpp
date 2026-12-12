@@ -61,7 +61,7 @@ struct Fixture {
             WNDCLASSEXW wc{}; wc.cbSize = sizeof(wc); wc.hInstance = GetModuleHandleW(nullptr);
             wc.lpfnWndProc = DefWindowProcW; wc.lpszClassName = L"SHELLDLL_DefView";
             RegisterClassExW(&wc);
-            HWND shell = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"Lume 图标会话验证",
+            HWND shell = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"Nova 图标会话验证",
                 WS_POPUP | WS_VISIBLE, 70, 70, 220, 160, nullptr, nullptr, wc.hInstance, nullptr);
             HWND list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE, 0, 0, 220, 160,
                 shell, nullptr, wc.hInstance, nullptr);

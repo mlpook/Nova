@@ -28,7 +28,7 @@ struct TodayTodoSession::Impl {
         root(owner?owner:this),externalFiles(files),instance(instance),path(std::move(path)),notify(std::move(notify)),openSettings(std::move(settings)),
         todos(std::move(todos)),openTodoEditor(std::move(openTodoEditor)),
         store(files?*files:localFiles,Limits),loaded(store.Load(this->path)),prefs(loaded.value),
-        window(instance,L"Lume 今日待办",Limits,lume::platform::windows::WithGlassScope(WidgetWindowPorts{
+        window(instance,L"Nova 今日待办",Limits,lume::platform::windows::WithGlassScope(WidgetWindowPorts{
             [this](WidgetCanvas& c,float w,float h){view.Draw(c,w,h);},
             [this](WidgetAction a,const auto& bounds){Native(a,bounds);},
             {},

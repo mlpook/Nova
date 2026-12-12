@@ -46,7 +46,7 @@ bool DirectlyAboveVisible(HWND upper, HWND lower) {
 int main() {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     // A separate desktop keeps EnumWindows()/ManagerCeiling() from seeing the
-    // running Lume manager or the real Dock.
+    // running Nova manager or the real Dock.
     HDESK desktop = CreateDesktopW(L"LumeDockLayerProbe", nullptr, nullptr, 0,
                                    GENERIC_ALL, nullptr);
     Check(desktop != nullptr, "create isolated desktop");
@@ -71,7 +71,7 @@ int main() {
     CreateWindowExW(0, L"SHELLDLL_DefView", L"", WS_CHILD, 0, 0, 1, 1, host, nullptr, instance, nullptr);
     ShowWindow(host, SW_SHOWNOACTIVATE);
 
-    HWND manager = CreateWindowExW(0, L"LumeOriginalPageWindow", L"Lume probe manager",
+    HWND manager = CreateWindowExW(0, L"LumeOriginalPageWindow", L"Nova probe manager",
                                    WS_POPUP | WS_VISIBLE, screen.left, screen.top,
                                    screen.right - screen.left, screen.bottom - screen.top,
                                    nullptr, nullptr, instance, nullptr);
@@ -81,7 +81,7 @@ int main() {
     Check(IsWindowVisible(manager) && !IsIconic(manager), "manager is visible and not minimized");
 
     std::vector<Item> items{{Kind::Launchpad, {}, "Launchpad", false},
-                                  {Kind::Lume, {}, "Lume", true},
+                                  {Kind::Nova, {}, "Nova", true},
                                   {Kind::Pinned, "C:\\Apps\\a.exe", "A", false}};
     DockWindow dock(instance, {});
     Check(dock.Show(items, false), "show Dock in isolated desktop");
@@ -107,7 +107,7 @@ int main() {
     Check((implicit.flags & SWP_NOZORDER) != 0, "glass bar rejects implicit z-order changes");
 
     // An ordinary application has a different class and must have the same
-    // protection as Lume's manager, even while Explorer raises its host.
+    // protection as Nova's manager, even while Explorer raises its host.
     ShowWindow(manager, SW_HIDE);
     Check(Register(L"LumeProbeBrowser", instance), "register browser class");
     HWND browser = CreateWindowExW(0, L"LumeProbeBrowser", L"Browser fixture",

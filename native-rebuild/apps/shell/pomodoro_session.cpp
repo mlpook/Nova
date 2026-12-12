@@ -71,7 +71,7 @@ struct PomodoroSession::Impl{
     }
     WidgetShellPorts Ports(){
         WidgetShellPorts ports;
-        ports.type="pomodoro";ports.windowTitle=L"Lume 番茄钟";
+        ports.type="pomodoro";ports.windowTitle=L"Nova 番茄钟";
         ports.enable=ui::PageCommand::PomodoroEnable;ports.disable=ui::PageCommand::PomodoroDisable;
         ports.liquid=ui::PageCommand::PomodoroLiquidGlass;ports.frosted=ui::PageCommand::PomodoroFrostedGlass;ports.none=ui::PageCommand::PomodoroMaterialNone;
         ports.reset=ui::PageCommand::PomodoroReset;

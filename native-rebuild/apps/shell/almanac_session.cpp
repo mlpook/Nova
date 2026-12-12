@@ -21,7 +21,7 @@ struct AlmanacSession::Impl {
         path(std::move(path)),notify(std::move(notify)),openSettings(std::move(settings)),
         now(now?std::move(now):Now{LocalNow}),
         store(files?*files:localFiles,Limits),loaded(store.Load(this->path)),prefs(loaded.value),
-        window(instance,L"Lume 黄历",Limits,lume::platform::windows::WithCreate(lume::platform::windows::WithGlassScope(WidgetWindowPorts{
+        window(instance,L"Nova 黄历",Limits,lume::platform::windows::WithCreate(lume::platform::windows::WithGlassScope(WidgetWindowPorts{
             [this](WidgetCanvas& c,float w,float h){view.Draw(c,w,h);},
             [this](WidgetAction a,const auto& bounds){Native(a,bounds);},
             {},

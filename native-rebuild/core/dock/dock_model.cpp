@@ -455,7 +455,7 @@ std::vector<Item> DockItems(const std::vector<std::string>& pinned, const std::v
     std::vector<Item> items{{Kind::Launchpad, {}, "\xe5\x90\xaf\xe5\x8a\xa8\xe5\x8f\xb0", false}};
     const auto lumeSlot = std::clamp(lumePosition, 0, static_cast<int>(pinned.size()));
     const auto addLume = [&] {
-        if (lumeVisible) items.push_back({Kind::Lume, std::string(lumePath), "Lume", false, static_cast<std::size_t>(lumeSlot)});
+        if (lumeVisible) items.push_back({Kind::Nova, std::string(lumePath), "Nova", false, static_cast<std::size_t>(lumeSlot)});
     };
     std::set<std::string> runningKeys, claimed;
     for (const auto& app : running) runningKeys.insert(pathKey(app.executable));
@@ -535,12 +535,12 @@ std::vector<Item> DockItemsFor(const Preferences& prefs, const std::vector<std::
     if (managerOpen && !lumePath.empty() && pathKey && !pathKey(lumePath).empty() &&
         std::none_of(openApps.begin(), openApps.end(), [&](const auto& app) {
             return pathKey(app.executable) == pathKey(lumePath);
-        })) openApps.push_back({std::string(lumePath), "Lume"});
+        })) openApps.push_back({std::string(lumePath), "Nova"});
     auto items = DockItems(prefs.pinned, targets, openApps, pathKey, prefs.lumeVisible, prefs.lumePosition, lumePath,
                            SystemTrayAvailable && prefs.controlCenter, prefs.showRunning, prefs.runningPreview);
     if (prefs.animation) {
         for (auto& item : items) {
-            if (item.kind != Kind::Pinned && item.kind != Kind::Running && item.kind != Kind::Lume) continue;
+            if (item.kind != Kind::Pinned && item.kind != Kind::Running && item.kind != Kind::Nova) continue;
             const auto key = pathKey(!item.runningProgram.empty() ? item.runningProgram :
                                      !item.target.empty() ? item.target : item.path);
             const auto found = std::find_if(openApps.begin(), openApps.end(),
@@ -842,7 +842,7 @@ Change MoveFromDockCollection(Preferences& value, std::string_view id, std::stri
     return Change::Changed;
 }
 bool Movable(const Item& item) {
-    return item.kind == Kind::StartMenu || item.kind == Kind::Lume || item.kind == Kind::Pinned || item.kind == Kind::Running;
+    return item.kind == Kind::StartMenu || item.kind == Kind::Nova || item.kind == Kind::Pinned || item.kind == Kind::Running;
 }
 bool Removable(const Item& item) { return Movable(item); }
 std::string MotionKey(const Item& item) {

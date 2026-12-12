@@ -59,7 +59,7 @@ public:
 
     void Update(const music::MusicSnapshot&);
     // The snapshots that follow are of another program's playback, shown here
-    // but not Lume's own: they are never published to the system media
+    // but not Nova's own: they are never published to the system media
     // controls (the system would hand them straight back as "now playing"),
     // and they cannot be seeked.
     void SetExternal(bool external);

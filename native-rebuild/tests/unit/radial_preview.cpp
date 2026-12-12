@@ -54,7 +54,7 @@ int main(int argc,char** argv){
         std::filesystem::create_directories(output);
         WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpfnWndProc=Background;wc.lpszClassName=L"LumeRadialIsolatedPreview";
         RegisterClassW(&wc);
-        background=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TOPMOST,wc.lpszClassName,L"Lume radial isolated preview",
+        background=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TOPMOST,wc.lpszClassName,L"Nova radial isolated preview",
             WS_POPUP,64,64,760,620,nullptr,nullptr,wc.hInstance,nullptr);
         Require(background!=nullptr,"isolated background created");ShowWindow(background,SW_SHOWNOACTIVATE);Pump(100);
         RECT bounds{};GetWindowRect(background,&bounds);

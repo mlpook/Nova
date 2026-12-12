@@ -1,5 +1,5 @@
 // Runs the entire scenario process (including material worker threads) on an
-// isolated desktop. No input-desktop switch or running Lume is involved.
+// isolated desktop. No input-desktop switch or running Nova is involved.
 #include "platform/windows/dock/dock_window.h"
 #include "platform/windows/dock/dock_sources.h"
 #include "platform/windows/dock/dock_desktop_layer.h"
@@ -141,7 +141,7 @@ int LiveIdle(bool fixture, bool frosted = false) {
     Check(watcher.Start(GetModuleHandleW(nullptr)), "start idle desktop watcher");
     desktop_level::Watcher::ForegroundChanged(host);
     DockWindow dock(GetModuleHandleW(nullptr), {});
-    Check(dock.Show({{Kind::Launchpad, {}, "Launchpad", false}, {Kind::Lume, {}, "Lume", false}}, frosted), "show idle Dock");
+    Check(dock.Show({{Kind::Launchpad, {}, "Launchpad", false}, {Kind::Nova, {}, "Nova", false}}, frosted), "show idle Dock");
     const bool ready = WaitFor([&] { auto glass = Surface(dock.BarHandle()); return glass && IsWindowVisible(glass); }, 5000);
     if (!ready) {
         std::printf("idle startup: material=%d iconsVisible=%d barVisible=%d desktop=%d\n",
@@ -187,7 +187,7 @@ int LiveMaterial() {
     RECT bounds{info.rcWork.left, info.rcWork.top, info.rcWork.left + 100, info.rcWork.top + 100};
     HWND manager = Window(L"LumeProbeLiveApplication", bounds);
     SetWindowPos(manager, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    const std::vector<Item> items{{Kind::Launchpad, {}, "Launchpad", false}, {Kind::Lume, {}, "Lume", false}};
+    const std::vector<Item> items{{Kind::Launchpad, {}, "Launchpad", false}, {Kind::Nova, {}, "Nova", false}};
     DockWindow dock(GetModuleHandleW(nullptr), {});
     Check(dock.Show(items, true), "show live material Dock");
     Check(WaitFor([&] {
@@ -233,7 +233,7 @@ int Scenario() {
     SetWindowPos(host, HWND_TOP, 0, 0, 0, 0, flags);
     Check(desktop_level::Host() == host, "scenario uses its own desktop host");
     window_layer::desktopForeground=[] { return desktop_level::DesktopForeground(); };
-    const std::vector<Item> items{{Kind::Launchpad, {}, "Launchpad", false}, {Kind::Lume, {}, "Lume", true},
+    const std::vector<Item> items{{Kind::Launchpad, {}, "Launchpad", false}, {Kind::Nova, {}, "Nova", true},
                                   {Kind::Pinned, "C:\\fixture.exe", "Fixture", false}};
     DockWindow dock(GetModuleHandleW(nullptr), {});
     const HWND foreground = GetForegroundWindow();

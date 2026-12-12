@@ -52,7 +52,7 @@ test('bounded preferences paint all available renderers in place and reset in Ed
           sonnetColors:{lyricsFontColor:'#ffffff',karaokeFillColor:'#38bdf8',glowColor:'#60a5fa'}};
         window.fixture={lines:Array.from({length:12},(_,i)=>({startTime:i*6,endTime:i*6+6,
           fullText:'A melody through the night',translation:'',words:[]})),
-          current:{id:'preference-fixture',title:'Theme test',artist:'Lume',album:'Reference',artwork:'assets/music/forest.webp'},
+          current:{id:'preference-fixture',title:'Theme test',artist:'Nova',album:'Reference',artwork:'assets/music/forest.webp'},
           currentTime:25,activeLineIndex:4,duration:72,playing:false,visible:true};
         const host=document.getElementById('host');
         if(mode==='3d')window.controller=(await import('/music-visualizers/three-d.js')).mountThreeD(host,fixture);

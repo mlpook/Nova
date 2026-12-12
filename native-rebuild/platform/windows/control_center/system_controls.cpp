@@ -47,7 +47,7 @@ bool SetState(Radios::Radio& radio, bool on) {
         return radio.SetStateAsync(on ? Radios::RadioState::On : Radios::RadioState::Off).get() == Radios::RadioAccessStatus::Allowed;
     } catch (...) { return false; }
 }
-// Radios turned off by Lume's airplane mode, restored when it is switched off.
+// Radios turned off by Nova's airplane mode, restored when it is switched off.
 std::set<std::wstring> airplaneRestore;
 
 // --- Wi-Fi network ----------------------------------------------------------
@@ -332,7 +332,7 @@ void ReadBrightness() {
 HWND Win10Chevron() {
     const HWND notify = FindWindowExW(FindWindowW(L"Shell_TrayWnd", nullptr), nullptr, L"TrayNotifyWnd", nullptr);
     const HWND button = notify ? FindWindowExW(notify, nullptr, L"Button", nullptr) : nullptr;
-    // IsWindowVisible also tests the parent, which Lume may have hidden.
+    // IsWindowVisible also tests the parent, which Nova may have hidden.
     return button && (GetWindowLongPtrW(button,GWL_STYLE)&WS_VISIBLE) ? button : nullptr;
 }
 // Windows 11: the chevron is the leftmost SystemTray.NormalButton and, unlike

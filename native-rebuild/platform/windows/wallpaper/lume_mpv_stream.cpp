@@ -1,5 +1,5 @@
 // mpv C plugin (loaded with --scripts=lume-mpv-stream.dll). Registers the
-// lume:// protocol, which reads Lume's protected wallpapers from the media
+// lume:// protocol, which reads Nova's protected wallpapers from the media
 // server's named pipe instead of a loopback HTTP connection, so security
 // software that filters network access of unsigned programs cannot stall
 // playback. See wallpaper_pipe.h for the protocol.

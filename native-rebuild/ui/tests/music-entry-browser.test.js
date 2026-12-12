@@ -56,7 +56,7 @@ test('production entry runs all available stages under CSP without panel reloads
         const {initialMusicState}=await import('./music.js');
         const {query,nav,lyrics,score,...native}=initialMusicState();
         const {validHostMessage}=await import('./bridge.js');
-        const track={id:'fixture',title:'\u5c71\u95f4\u6765\u4fe1',artist:'Lume',album:'Reference',source:'C:/Music/fixture.mp3',artwork:'',duration:240};
+        const track={id:'fixture',title:'\u5c71\u95f4\u6765\u4fe1',artist:'Nova',album:'Reference',source:'C:/Music/fixture.mp3',artwork:'',duration:240};
         window.snapshot={...native,version:1,type:'music-state',session:9,revision:1,pageOpen:true,pageVisible:true,
           status:'paused',current:track,queue:[track],timeline:{position:25,duration:240},
           capabilities:{canToggle:true,canSeek:true,canNext:true,canPrevious:true}};

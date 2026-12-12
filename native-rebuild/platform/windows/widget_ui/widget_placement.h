@@ -20,7 +20,7 @@ inline double MonitorFitScale(HMONITOR monitor) {
     return window::FitScale((info.rcMonitor.right-info.rcMonitor.left)*96.0/dpiX,
                             (info.rcMonitor.bottom-info.rcMonitor.top)*96.0/dpiY);
 }
-// Visible Lume desktop windows (widgets, clock, calendar, Dock, island) on the
+// Visible Nova desktop windows (widgets, clock, calendar, Dock, island) on the
 // monitor, excluding `own`.
 inline std::vector<window::PhysicalRect> Occupied(HWND own,HMONITOR monitor) {
     struct Data {HWND own;HMONITOR monitor;std::vector<window::PhysicalRect> rects;} data{own,monitor,{}};
@@ -37,7 +37,7 @@ inline std::vector<window::PhysicalRect> Occupied(HWND own,HMONITOR monitor) {
     return data.rects;
 }
 // Where a widget shown for the first time goes: top-right of the work area,
-// clear of the other Lume desktop windows. Margin and gap are in DIP.
+// clear of the other Nova desktop windows. Margin and gap are in DIP.
 inline POINT FirstPosition(HWND own,HMONITOR monitor,const RECT& work,SIZE size,unsigned dpi,int marginDip=32,int gapDip=16) {
     const auto rect=window::FreeSlot(ToRect(work),size.cx,size.cy,MulDiv(marginDip,static_cast<int>(dpi),96),
                                      MulDiv(gapDip,static_cast<int>(dpi),96),Occupied(own,monitor));

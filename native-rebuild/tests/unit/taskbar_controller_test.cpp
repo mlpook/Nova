@@ -230,7 +230,7 @@ int main() {
         Check(c.Shutdown() && !c.Snapshot().pendingRecovery, "restored payload finishes remaining recovery");
     }
     {
-        // A Lume surface may demand auto-hide independently of taskbar preferences.
+        // A Nova surface may demand auto-hide independently of taskbar preferences.
         Files demandFiles; RecordStore demandStore(demandFiles);
         Port win11; win11.files = &demandFiles; win11.mode = Mode::Windows11X64;
         Controller c(demandStore, "taskbar.json", win11);

@@ -202,7 +202,7 @@ struct DockSession::Impl {
                     const HWND window = options.managerWindow();
                     std::vector<dock::ProgramWindow> result;
                     if (window && IsWindowVisible(window))
-                        result.push_back({target, "Lume", reinterpret_cast<std::uint64_t>(window), IsIconic(window) != FALSE});
+                        result.push_back({target, "Nova", reinterpret_cast<std::uint64_t>(window), IsIconic(window) != FALSE});
                     return result;
                 }
                 return dock_sources::ProgramWindowsFor(target);
@@ -478,7 +478,7 @@ struct DockSession::Impl {
         for(const auto& item:items)
             if(item.kind!=dock::Kind::Launchpad&&item.kind!=dock::Kind::Separator&&item.kind!=dock::Kind::Collection&&
                item.kind!=dock::Kind::SystemTray&&item.kind!=dock::Kind::StartMenu&&
-               !icons.Find(OrganizerWide(item.kind==dock::Kind::Lume?lumePath:item.path)))++missingIcons;
+               !icons.Find(OrganizerWide(item.kind==dock::Kind::Nova?lumePath:item.path)))++missingIcons;
         const auto inventory = ready ? screens : ReadScreens();
         const auto text = nlohmann::json{{"version", 1}, {"screen", prefs.screen < 0 ? Primary(inventory) : prefs.screen},
             {"screenCount", inventory.size()}, {"type", "dock-state"}, {"enabled", prefs.enabled},
@@ -505,7 +505,7 @@ struct DockSession::Impl {
         return OrganizerWide(text);
     }
     std::shared_ptr<const WidgetBitmap> Icon(const dock::Item& item) {
-        const auto& path = item.kind == dock::Kind::Lume ? lumePath : item.path;
+        const auto& path = item.kind == dock::Kind::Nova ? lumePath : item.path;
         return path.empty() ? nullptr : icons.Find(OrganizerWide(path));
     }
     void UpdateIcons() {
@@ -545,7 +545,7 @@ struct DockSession::Impl {
         if (!icons.SetPaths(unique, [target,pending=iconNotificationPending] {
                 if(!pending->exchange(true)&&!PostMessageW(target,IconsUpdated,0,0))pending->store(false);
             }, iconPixels))
-            OutputDebugStringW(L"Lume Dock icon cache update rejected\n");
+            OutputDebugStringW(L"Nova Dock icon cache update rejected\n");
     }
     void ResolveTargets() {
         targets.clear();
@@ -590,10 +590,10 @@ struct DockSession::Impl {
         // and collections on the left.
         const bool managerOpen = managerVisible && managerVisible();
         if (managerOpen && options.managerWindow && !lumePath.empty())
-            running.push_back({lumePath, "Lume", false, reinterpret_cast<std::uint64_t>(options.managerWindow())});
+            running.push_back({lumePath, "Nova", false, reinterpret_cast<std::uint64_t>(options.managerWindow())});
         auto next = dock::DockItemsFor(prefs, targets, running, pathKey, lumePath, managerOpen, collectionTargets);
         for (auto& item : next)
-            if (item.kind == dock::Kind::Lume) item.running = managerOpen;
+            if (item.kind == dock::Kind::Nova) item.running = managerOpen;
         // Explorer can hide one of the two layered Dock windows while
         // restarting its desktop host. Keep refreshing in that state so the
         // Dock re-shows and restacks instead of waiting for a process restart.
@@ -820,7 +820,7 @@ struct DockSession::Impl {
             if (w == SettleTimer) KillTimer(hwnd, SettleTimer);
             if (self->gameIdle && !self->summoned) return 0;
             self->Refresh();
-            if(self->ready&&!self->icons.RetryMissing())OutputDebugStringW(L"Lume Dock icon recovery rejected\n");
+            if(self->ready&&!self->icons.RetryMissing())OutputDebugStringW(L"Nova Dock icon recovery rejected\n");
             return 0;
         }
         return DefWindowProcW(hwnd, message, w, l);
@@ -962,7 +962,7 @@ struct DockSession::Impl {
             if (SendInput(2, input, sizeof(INPUT)) == 1) SendInput(1, input + 1, sizeof(INPUT));
             return;
         }
-        case dock::Kind::Lume:
+        case dock::Kind::Nova:
             launchpad.Hide();
             ActiveDock().RecordAppClick(index, lumePath);
             if (openManager) openManager();
@@ -1002,7 +1002,7 @@ struct DockSession::Impl {
         if (stopped || !ready) return;
         auto next = prefs;
         if (item.kind == dock::Kind::StartMenu) { next.showStartMenu = false; Update(next); }
-        else if (item.kind == dock::Kind::Lume) { next.lumeVisible = false; Update(next); }
+        else if (item.kind == dock::Kind::Nova) { next.lumeVisible = false; Update(next); }
         else if (item.kind == dock::Kind::Pinned && !item.path.empty() &&
                  dock::Unpin(next, item.path, pathKey) == dock::Change::Changed) Update(next);
         else if (item.kind == dock::Kind::Running && !item.path.empty() && !IsLumePath(item.path))
@@ -1061,7 +1061,7 @@ struct DockSession::Impl {
         if (item && item->kind == dock::Kind::SystemTray) controlCenter.Close();
         const bool itemMenu = item && item->kind != dock::Kind::Launchpad && item->kind != dock::Kind::Separator &&
                               item->kind != dock::Kind::SystemTray;
-        const bool onDock = item && (item->kind == dock::Kind::Pinned || item->kind == dock::Kind::Lume ||
+        const bool onDock = item && (item->kind == dock::Kind::Pinned || item->kind == dock::Kind::Nova ||
                                      item->kind == dock::Kind::StartMenu);
         const UINT command = Menu([&] {
             if (!itemMenu) return LumeWidgetMenu::ShowDock(ActiveDock().Handle(), point, prefs.frosted, prefs.transparent, prefs.showStartMenu);
@@ -1092,7 +1092,7 @@ struct DockSession::Impl {
             if (item && item->kind == dock::Kind::StartMenu) {
                 next.showStartMenu = false;
                 Update(next);
-            } else if (item && item->kind == dock::Kind::Lume) {
+            } else if (item && item->kind == dock::Kind::Nova) {
                 next.lumeVisible = false;
                 Update(next);
             } else if (item && !item->path.empty() &&
@@ -1268,12 +1268,12 @@ struct DockSession::Impl {
         UpdateIcons();
         return true;
     }
-    // A Lume, pinned, or running Dock icon dropped into the primary sequence.
+    // A Nova, pinned, or running Dock icon dropped into the primary sequence.
     // DockWindow has already resolved both persisted slots from that preview.
     void Place(std::size_t index, std::size_t pinnedSlot, std::size_t lumePosition) {
         if (index >= items.size()) return;
         auto next = prefs;
-        if (items[index].kind == dock::Kind::Lume) {
+        if (items[index].kind == dock::Kind::Nova) {
             if (lumePosition == DockWindow::None) { Refresh(true); return; }
             next.lumePosition = static_cast<int>(std::min(lumePosition, next.pinned.size()));
             if (next.lumePosition != prefs.lumePosition) Update(next);

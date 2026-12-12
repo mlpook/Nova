@@ -246,7 +246,7 @@ bool Run(const fs::path& root) {
           lumiere=mountLumiere(stage,{visible:true,playing:false,currentTime:8,duration:30,
             current:{id:'csp-test',title:'Lumiere'},
             preferences:{...DEFAULT_MUSIC_PREFERENCES,mode:'lumiere',fontFamily:asset.family},
-            lines:[{startTime:0,endTime:20,fullText:'Lume light',words:[]}]},{onError:error=>{renderError=error;}});
+            lines:[{startTime:0,endTime:20,fullText:'Nova light',words:[]}]},{onError:error=>{renderError=error;}});
           const deadline=performance.now()+6000;
           while(!stage.querySelector('[data-lumiere-state="ready"] canvas')&&!renderError&&performance.now()<deadline)
             await new Promise(resolve=>setTimeout(resolve,20));

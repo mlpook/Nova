@@ -44,7 +44,7 @@ test('music settings preview real lyrics without rebuilding the stage and restor
       await page.evaluate(async()=>{
         const {initialMusicState}=await import('./music.js');
         const {query,nav,lyrics,score,...native}=initialMusicState();
-        const track={id:'settings-fixture',title:'Settings fixture',artist:'Lume',album:'',source:'C:/fixture.wav',artwork:'',duration:60};
+        const track={id:'settings-fixture',title:'Settings fixture',artist:'Nova',album:'',source:'C:/fixture.wav',artwork:'',duration:60};
         harness.receive({...native,version:1,type:'music-state',session:1,revision:1,pageOpen:true,pageVisible:true,
           status:'paused',current:track,queue:[track],timeline:{position:3,duration:60},capabilities:{canToggle:true,canPrevious:true,canNext:true,canSeek:true}});
         harness.receive({version:1,type:'navigate',page:'music'});

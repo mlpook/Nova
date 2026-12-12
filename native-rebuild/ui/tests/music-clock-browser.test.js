@@ -169,7 +169,7 @@ test('production Edge music clock retains display-only anchors and accepts nativ
           const {initialMusicState}=await import('./music.js');
           const {query,nav,lyrics,score,...native}=initialMusicState();
           const {validHostMessage}=await import('./bridge.js');
-          const track={id:'clock-fixture',title:'Clock regression',artist:'Lume',album:'Test',
+          const track={id:'clock-fixture',title:'Clock regression',artist:'Nova',album:'Test',
             source:'C:/fixture/music-clock.wav',artwork:'',duration:60};
           window.clockSnapshot={...native,version:1,type:'music-state',session:27,revision:1,
             pageOpen:true,pageVisible:true,status:'paused',playing:false,current:track,queue:[track],

@@ -56,7 +56,7 @@ std::uint64_t Display() {
 }
 
 struct VerificationWindow {
-    HWND handle = CreateWindowExW(0, L"STATIC", L"Lume mpv controller verification",
+    HWND handle = CreateWindowExW(0, L"STATIC", L"Nova mpv controller verification",
                                   WS_POPUP, -30000, -30000, 320, 180, nullptr, nullptr,
                                   GetModuleHandleW(nullptr), nullptr);
     VerificationWindow() { Expect(handle != nullptr, "verification window created"); }

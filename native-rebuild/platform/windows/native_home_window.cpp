@@ -74,7 +74,7 @@ bool NativeHomeWindow::Create(HINSTANCE instance, ui::HomeScreenModel& model,
     windowClass.hIconSm = windowClass.hIcon;
     if (!RegisterClassExW(&windowClass) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
 
-    window_ = CreateWindowExW(0, kWindowClass, L"Lume", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+    window_ = CreateWindowExW(0, kWindowClass, L"Nova", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                               CW_USEDEFAULT, CW_USEDEFAULT, 1180, 790, nullptr, nullptr, instance_, this);
     return window_ != nullptr;
 }
@@ -260,7 +260,7 @@ void NativeHomeWindow::Draw(HWND window, HDC dc) {
             Text(dc, descriptions[static_cast<std::size_t>(i)], desc, 13, kMuted);
         }
         RECT foot{42, client.bottom - 54, client.right - 42, client.bottom - 24};
-        Text(dc, L"Lume 1.1.6 · 界面预览", foot, 11, RGB(112, 120, 131));
+        Text(dc, L"Nova 1.1.6 · 界面预览", foot, 11, RGB(112, 120, 131));
     } else if (state.page == ui::HomePage::DesktopBeauty) {
         RECT title{42, 110, client.right - 42, 152};
         Text(dc, L"桌面美化", title, 27, kText);

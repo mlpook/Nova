@@ -77,7 +77,7 @@ struct WindowsTaskbarPort::Impl {
                 (L"core-status-" + std::to_wstring(GetCurrentProcessId()) + L".json");
             // An already-installed core must still restore Explorer during
             // shutdown. Missing-framework deployment, however, is cancellable:
-            // closing Lume must not begin or wait for a new installation.
+            // closing Nova must not begin or wait for a new installation.
             if (recovery && QueryTaskbarFrameworks(arm64).Ready()) return Error::None;
             return EnsureTaskbarFrameworks(launch.executable.parent_path() / L"frameworks", arm64, cancel);
         });

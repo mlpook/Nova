@@ -6,7 +6,7 @@
 
 namespace lume::window {
 
-// Lume's default sizes were tuned on a 2048x1152 DIP display (2560x1440 at
+// Nova's default sizes were tuned on a 2048x1152 DIP display (2560x1440 at
 // 125%). Smaller displays, most laptops, shrink those defaults by FitScale;
 // larger displays keep them. The floor keeps text and icons legible.
 inline constexpr double FitReferenceWidth = 2048, FitReferenceHeight = 1152, FitMinimum = 0.7;

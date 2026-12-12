@@ -13,7 +13,7 @@ void Check(bool ok,const char* reason){if(!ok){passed=false;std::cerr<<"FAIL: "<
 HWND OrganizerWindow(){
     HWND result=nullptr;EnumThreadWindows(GetCurrentThreadId(),[](HWND hwnd,LPARAM data)->BOOL{
         wchar_t title[80]{};GetWindowTextW(hwnd,title,80);
-        if (std::wstring(title) == L"Lume 图标收纳") {
+        if (std::wstring(title) == L"Nova 图标收纳") {
             *reinterpret_cast<HWND*>(data) = hwnd;
         }
         return TRUE;

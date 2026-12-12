@@ -16,7 +16,7 @@ let sheet=null;
 function open(message){
   setLanguage(message.english?'en':'zh');
   document.documentElement.lang=message.english?'en':'zh-CN';
-  document.title=message.english?'Lume task':'Lume 待办';
+  document.title=message.english?'Nova task':'Nova 待办';
   const today=dateRe.test(message.today)?message.today:message.date;
   const task=message.task&&typeof message.task==='object'?message.task:null;
   sheet=openTodoSheet(container,{draft:draftOf(task,dateRe.test(message.date)?message.date:today),today,original:task,standalone:true,

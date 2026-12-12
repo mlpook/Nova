@@ -45,9 +45,9 @@ struct Fixture {
 
 int main() {
     const auto instance = GetModuleHandleW(nullptr);
-    Expect(ReminderMayPresent({true, true, true, false}), "desktop or ordinary Lume foreground allows reminders");
+    Expect(ReminderMayPresent({true, true, true, false}), "desktop or ordinary Nova foreground allows reminders");
     Expect(!ReminderMayPresent({true, true, false, false}), "windowed game, browser and office foreground stay quiet");
-    Expect(!ReminderMayPresent({true, true, true, true}), "fullscreen Lume also stays quiet");
+    Expect(!ReminderMayPresent({true, true, true, true}), "fullscreen Nova also stays quiet");
     Expect(!ReminderMayPresent({false, true, true, false}), "shell busy, presentation, locked and quiet states stay quiet");
     Expect(!ReminderMayPresent({true, false, true, false}), "unknown foreground fails closed");
     Fixture quiet;

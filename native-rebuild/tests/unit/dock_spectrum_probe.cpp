@@ -109,7 +109,7 @@ int main(int argc, char**) {
     // Explorer's does; the probe then reads only z-order, never pixels.
     SetWindowPos(host, GetWindow(realHost, GW_HWNDPREV), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     Pump(150);
-    std::vector<lume::dock::Item> items{{lume::dock::Kind::Launchpad, {}, "L", false}, {lume::dock::Kind::Lume, {}, "Lume", false},
+    std::vector<lume::dock::Item> items{{lume::dock::Kind::Launchpad, {}, "L", false}, {lume::dock::Kind::Nova, {}, "Nova", false},
                                         {lume::dock::Kind::Pinned, R"(C:A.exe)", "A", false}};
     DockWindow dock(wc.hInstance, {});
     DockAppearance look;

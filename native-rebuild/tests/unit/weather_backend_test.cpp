@@ -150,7 +150,7 @@ int main(int argc, char** argv) {
         Cancellation cancel;
         HttpRequest request;
         request.url = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=31.2304&lon=121.4737";
-        request.headers = {{"User-Agent", "Lume/1.0.3.3 (Windows desktop weather)"}, {"Accept", "application/json"}};
+        request.headers = {{"User-Agent", "Nova/1.0.3.3 (Windows desktop weather)"}, {"Accept", "application/json"}};
         request.timeoutMs = 12000;
         const auto response = http.Get(request, cancel);
         const auto now = WeatherNow();

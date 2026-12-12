@@ -48,7 +48,7 @@ int main() {
     Expect(std::filesystem::is_directory(std::filesystem::u8path(wallpaperRoot)),
            "wallpaper storage root is created independently of clock preferences");
     // A library from an earlier version in the per-user folder moves over once, whole.
-    const auto legacy = appData / "Lume" / "Wallpapers";
+    const auto legacy = appData / "Nova" / "Wallpapers";
     std::filesystem::create_directories(legacy / "media");
     Expect(files.Write((legacy / "library.json").u8string(), "{\"items\":[]}") &&
            files.Write((legacy / "media" / "a.apk").u8string(), "media"), "prepare an old library");
@@ -68,7 +68,7 @@ int main() {
            "unwritable program folder falls back to the per-user folder");
     const auto profile = root / "profile";
     std::filesystem::create_directories(profile);
-    Expect(files.Write((profile / "Lume").u8string(), "occupied"), "prepare blocked preferences directory");
+    Expect(files.Write((profile / "Nova").u8string(), "occupied"), "prepare blocked preferences directory");
     SetEnvironmentVariableW(L"LOCALAPPDATA", profile.c_str());
     // The per-user folder is only a fallback now: data normally lives beside the
     // program, so a blocked profile must not throw and must not be used.

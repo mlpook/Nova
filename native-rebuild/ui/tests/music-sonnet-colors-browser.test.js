@@ -63,7 +63,7 @@ test('Sonnet colors preview, commit, reset and survive wallpaper navigation with
       await page.evaluate(async()=>{
         const {initialMusicState}=await import('./music.js');
         const {query,nav,lyrics,score,...native}=initialMusicState();
-        const track={id:'sonnet-colors',title:'Color fixture',artist:'Lume',album:'',source:'C:/fixture.wav',artwork:'',duration:72};
+        const track={id:'sonnet-colors',title:'Color fixture',artist:'Nova',album:'',source:'C:/fixture.wav',artwork:'',duration:72};
         harness.receive({...native,version:1,type:'music-state',session:9,revision:1,pageOpen:true,pageVisible:true,
           status:'paused',playing:false,current:track,queue:[track],timeline:{position:25,duration:72},
           capabilities:{canToggle:true,canPrevious:true,canNext:true,canSeek:true}});

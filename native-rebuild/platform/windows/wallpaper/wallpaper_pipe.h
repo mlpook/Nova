@@ -8,7 +8,7 @@
 // becomes, for mpv,
 //     lume://<port>/<token>/media.<ext>
 // which the lume-mpv-stream plugin (inside mpv.exe) serves from the pipe
-// \\.\pipe\lume-wallpaper-<port>. The port is held exclusively by Lume's
+// \\.\pipe\lume-wallpaper-<port>. The port is held exclusively by Nova's
 // media server, so the name is unique while it runs.
 //
 // Byte protocol, little endian:

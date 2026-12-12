@@ -118,7 +118,7 @@ void Scenarios(const fs::path& self, const fs::path& helper, const fs::path& roo
         Check(RunInstallShutdownWorker(self, fs::path(quotedDirectory.wstring() + L"\\"), 2000) == expected,
             "supervisor preserves known results, rejects unknown codes and quotes directory arguments");
     }
-    const auto target = root / L"installed Lume";
+    const auto target = root / L"installed Nova";
     const auto foreign = root / L"installed Lume-other";
     CopyFixture(self, target / L"LumeShell.exe");
     CopyFixture(self, target / L"wallpaper-runtime" / L"mpv.exe");
@@ -149,11 +149,11 @@ void Scenarios(const fs::path& self, const fs::path& helper, const fs::path& roo
         Check(StopInstalledLume(target, {300, 1000}) == InstallShutdownResult::Forced, "unresponsive owned processes receive bounded fallback");
         Check(!shell.Live() && !player.Live(), "shell and installed player release their image files");
         Check(GetTickCount64() - started < 1800, "fallback shares one deadline instead of waiting per process");
-        Check(otherShell.Live() && otherPlayer.Live(), "fallback does not terminate other Lume or mpv");
+        Check(otherShell.Live() && otherPlayer.Live(), "fallback does not terminate other Nova or mpv");
     }
     Check(StopInstalledLume(target) == InstallShutdownResult::Stopped, "repeat shutdown is idempotent");
     Check(StopInstalledLume(root / L"not-created") == InstallShutdownResult::Stopped, "first installation has no previous process");
-    for (const auto& missing : {root / L"new Lume", root / L"new parent" / L"Lume \u6d4b\u8bd5"}) {
+    for (const auto& missing : {root / L"new Nova", root / L"new parent" / L"Nova \u6d4b\u8bd5"}) {
         for (const auto& path : {missing, missing / L".", fs::path(missing.wstring() + L"\\")}) {
             Check(StopInstalledLume(path) == InstallShutdownResult::Stopped,
                 "absent install directory accepts installer dot and trailing separator forms");

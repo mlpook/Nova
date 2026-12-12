@@ -115,8 +115,8 @@ struct UpdatePresenter::Impl : std::enable_shared_from_this<Impl> {
         if (notice.detail.empty() && notice.version.empty())
             return english ? L"Visit the official website for update information." :
                 L"\u8bf7\u524d\u5f80\u5b98\u7f51\u67e5\u770b\u66f4\u65b0\u4fe1\u606f\u3002";
-        return notice.detail.empty() ? (english ? L"A new version of Lume is available." :
-               L"Lume \u65b0\u7248\u672c\u5df2\u53ef\u7528\u3002") : notice.detail;
+        return notice.detail.empty() ? (english ? L"A new version of Nova is available." :
+               L"Nova \u65b0\u7248\u672c\u5df2\u53ef\u7528\u3002") : notice.detail;
     }
     RECT WorkArea(UINT& selectedDpi) const {
         if (testEnvironment) { selectedDpi = testDpi; return testWork; }
@@ -187,7 +187,7 @@ struct UpdatePresenter::Impl : std::enable_shared_from_this<Impl> {
                 style.flags = DT_NOPREFIX | (centered ? DT_SINGLELINE | DT_CENTER | DT_VCENTER : DT_WORDBREAK);
                 direct_write::Draw(g, value, rect, Gdiplus::Color(alpha, 255, 255, 255), style);
             };
-            text(L"Lume", false, {14.f, 17.f, closeRect.X - 22.f, 24.f}, 240);
+            text(L"Nova", false, {14.f, 17.f, closeRect.X - 22.f, 24.f}, 240);
             text(Title(), true, titleRect, 255);
             const auto clip = g.Save();
             g.SetClip(detailRect);
@@ -347,7 +347,7 @@ struct UpdatePresenter::Impl : std::enable_shared_from_this<Impl> {
             }
         }
         if (!window || stopped || !Layout() || !Render()) { Close(); return false; }
-        SetWindowTextW(window, (L"Lume - " + Title()).c_str());
+        SetWindowTextW(window, (L"Nova - " + Title()).c_str());
         if (dismissTimer) KillTimer(window, dismissTimer);
         dismissAt = GetTickCount64() + lifetimeMs;
         dismissTimer = SetTimer(window, ++nextTimer, lifetimeMs, nullptr);
@@ -497,7 +497,7 @@ void UpdatePresenter::SetLanguage(bool english) {
     if (!self->OnThread() || self->stopped || self->english == english) return;
     self->english = english;
     if (self->window && (!self->Layout() || !self->Render())) self->Close();
-    if (self->window) SetWindowTextW(self->window, (L"Lume - " + self->Title()).c_str());
+    if (self->window) SetWindowTextW(self->window, (L"Nova - " + self->Title()).c_str());
 }
 bool UpdatePresenterTestAccess::Environment(UpdatePresenter& presenter, RECT work, UINT dpi, UINT lifetime, UINT materialTimeout) {
     const auto self = presenter.impl_;

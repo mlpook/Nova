@@ -422,7 +422,7 @@ int RunCoreFixture(bool neverReady, std::filesystem::path statusFile = {}, int e
     type.lpszClassName = neverReady ? L"LumeNotReadyCoreFixture" : L"TrayWindow";
     if (!RegisterClassExW(&type)) return 2;
     const auto window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, type.lpszClassName,
-        L"Lume isolated lifecycle fixture", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, type.hInstance, &fixture);
+        L"Nova isolated lifecycle fixture", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, type.hInstance, &fixture);
     if (!window || !SetTimer(window, 2, 10000, nullptr)) return 3;
     if (!fixture.statusFile.empty() && !SetTimer(window, 3, 200, nullptr)) return 4;
     MSG message{};
@@ -505,7 +505,7 @@ bool ProcessLifecycleRegression() {
            "reported XAML access denial has a distinct error");
     expect(TaskbarCoreDialogError(L"Failed to initialize XAML Diagnostics.\n0X80070005: 拒绝访问。") == Error::CoreAccessDenied,
            "HRESULT classification does not depend on the Windows message language");
-    expect(TaskbarCoreDialogError(L"Lume Taskbar Core 已更新。请重启 Windows 以使用最新版本。") == Error::CoreRestartRequired,
+    expect(TaskbarCoreDialogError(L"Nova Taskbar Core 已更新。请重启 Windows 以使用最新版本。") == Error::CoreRestartRequired,
            "a loaded old module is distinct from an arbitrary process exit");
     expect(TaskbarCoreDialogError(L"Failed to initialize XAML Diagnostics. 0x80070102: The wait operation timed out.") == Error::CoreAttachTimeout,
            "upstream handshake timeout has its own diagnostic");
@@ -782,7 +782,7 @@ int main(int count, char** args) {
             "real core error dialog cannot be displayed on the input desktop");
         MessageBoxW(nullptr,
             L"Failed to initialize XAML Diagnostics.\n\n0x800401E3: Operation unavailable",
-            L"Lume Taskbar Core - Error", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+            L"Nova Taskbar Core - Error", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
         return 0;
     }
     if (count == 4 && !std::strcmp(args[1], "--taskbar-status-fixture") && !std::strcmp(args[2], "--lume-status-file"))

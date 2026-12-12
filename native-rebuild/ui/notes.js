@@ -1,6 +1,6 @@
 // Notes window page: sidebar list, Markdown editor and preview, following the
 // layout of Floral Notepaper (花笺, github.com/Achilng/floral-notepaper, MIT).
-// Written for Lume without its code: the native host owns the file, this page
+// Written for Nova without its code: the native host owns the file, this page
 // only edits. The manager uses only the command/message validators below.
 import { t } from "./localization.js";
 import { formatMarkdown } from "./notes-formatting.js";

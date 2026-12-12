@@ -138,7 +138,7 @@ inline int Run(const char* directory){
         WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=Background;wc.hInstance=GetModuleHandleW(nullptr);
         wc.lpszClassName=L"LumeIsolatedPresentationBackground";
         Require(RegisterClassExW(&wc)||GetLastError()==ERROR_CLASS_ALREADY_EXISTS,"background registration failed");
-        Window background{CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"Lume isolated visual verification",
+        Window background{CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"Nova isolated visual verification",
             WS_POPUP,40,40,960,680,nullptr,nullptr,wc.hInstance,nullptr)};
         Require(background.value!=nullptr,"background window unavailable");
         ShowWindow(background.value,SW_SHOWNOACTIVATE);UpdateWindow(background.value);

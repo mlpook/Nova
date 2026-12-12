@@ -1,4 +1,4 @@
-﻿# Lume Windhawk 便携包自检/装配脚本
+﻿# Nova 便携包自检/装配脚本
 # 用途：把整个 D:\lume 目录拷到任意位置后，运行本脚本即可重新装配服务与配置。
 # 用法：右键「使用 PowerShell 运行」，或在管理员 PowerShell 里执行：
 #     powershell -ExecutionPolicy Bypass -File portable-setup.ps1
@@ -12,7 +12,7 @@ function Warn($m) { Write-Host "  [警告] $m" -ForegroundColor Yellow }
 function Bad($m)  { Write-Host "  [错误] $m" -ForegroundColor Red }
 
 Write-Host ""
-Write-Host "Lume Windhawk 便携包装配" -ForegroundColor Cyan
+Write-Host "Nova 便携包装配" -ForegroundColor Cyan
 Write-Host "包目录: $root"
 Write-Host ""
 
@@ -70,7 +70,7 @@ if (Test-Path -LiteralPath $rootIni) {
     }
 }
 
-# 托盘图标：Windhawk 自己的托盘图标已经由 Lume 接管，隐藏它避免出现两个图标。
+# 托盘图标：内核自己的托盘图标已经由 Nova 接管，隐藏它避免出现两个图标。
 # hideTrayIcon 是官方 v1.0+ 的设置项（进程照常运行，只是不创建图标）。
 $settingsIni = Join-Path $root 'Data\settings.ini'
 try {
@@ -78,7 +78,7 @@ try {
         Get-Content -LiteralPath $settingsIni -Raw -Encoding Unicode
     } else { "`r`n[Settings]`r`n" }
     if ($settingsText -match '(?m)^HideTrayIcon\s*=\s*1\s*$') {
-        Ok '已隐藏 Windhawk 自带托盘图标（托盘只保留 Lume）'
+        Ok '已隐藏内核自带托盘图标（托盘只保留 Nova）'
     }
     else {
         if ($settingsText -notmatch '(?m)^\[Settings\]') { $settingsText = "[Settings]`r`n" + $settingsText }
@@ -89,23 +89,23 @@ try {
             $settingsText = $settingsText.TrimEnd() + "`r`nHideTrayIcon=1`r`n"
         }
         [System.IO.File]::WriteAllText($settingsIni, $settingsText, [System.Text.UnicodeEncoding]::new($false, $true))
-        Ok '已写入 HideTrayIcon=1，Windhawk 不再创建自己的托盘图标'
+        Ok '已写入 HideTrayIcon=1，内核不再创建自己的托盘图标'
     }
 }
 catch { Warn "写入 hideTrayIcon 失败: $($_.Exception.Message)" }
 
 # ---------- 3. 注册服务 ----------
 Write-Host ""
-Write-Host "[3/4] 注册 Windhawk 注入服务"
-$svc = Get-Service -Name Windhawk -ErrorAction SilentlyContinue
+Write-Host "[3/4] 注册内核注入服务"
+$svc = Get-Service -Name NovaEngine -ErrorAction SilentlyContinue
 if ($svc -and $svc.Status -eq 'Running') {
-    try { Stop-Service -Name Windhawk -Force -ErrorAction Stop; Ok '已停止旧服务' } catch { Warn "停止旧服务失败: $($_.Exception.Message)" }
+    try { Stop-Service -Name NovaEngine -Force -ErrorAction Stop; Ok '已停止旧服务' } catch { Warn "停止旧服务失败: $($_.Exception.Message)" }
 }
 $binPath = '"' + $exe + '" -service'
-$svcExists = [bool](Get-Service -Name Windhawk -ErrorAction SilentlyContinue)
+$svcExists = [bool](Get-Service -Name NovaEngine -ErrorAction SilentlyContinue)
 if (-not $svcExists) {
     try {
-        New-Service -Name 'Windhawk' -BinaryPathName $binPath -StartupType Automatic -DisplayName 'Windhawk' -ErrorAction Stop | Out-Null
+        New-Service -Name 'NovaEngine' -BinaryPathName $binPath -StartupType Automatic -DisplayName 'Nova Engine' -ErrorAction Stop | Out-Null
         Ok "服务已创建 -> $binPath"
     }
     catch { Bad "创建服务失败: $($_.Exception.Message)" }
@@ -114,7 +114,7 @@ if (-not $svcExists) {
 # sc.exe / CIM 走命令行解析会把路径两侧的引号吞掉，路径含空格时服务就起不来；
 # 注册表是数据写入，引号能原样保留。
 try {
-    $svcKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\Windhawk'
+    $svcKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\NovaEngine'
     if (-not (Test-Path $svcKey)) { throw "服务注册表项不存在: $svcKey" }
     Set-ItemProperty -LiteralPath $svcKey -Name 'ImagePath' -Value $binPath -ErrorAction Stop
     $null = New-ItemProperty -LiteralPath $svcKey -Name 'Start' -Value 2 -PropertyType DWord -Force -ErrorAction Stop
@@ -123,31 +123,31 @@ try {
 catch { Bad "校准 ImagePath 失败: $($_.Exception.Message)" }
 
 # 崩溃自动重启（1s / 5s / 10s，失败计数 1 天后重置）
-$null = & sc.exe failure Windhawk reset= 86400 actions= restart/1000/restart/5000/restart/10000 2>&1
+$null = & sc.exe failure NovaEngine reset= 86400 actions= restart/1000/restart/5000/restart/10000 2>&1
 Ok '已配置崩溃自动重启（1s / 5s / 10s）'
 
 # ---------- 4. 还原配置与启动 ----------
 Write-Host ""
 Write-Host "[4/4] 还原模块配置并启动"
 $regBak = Join-Path $root 'Data\registry-backup.reg'
-if ((Test-Path -LiteralPath $regBak) -and -not (Test-Path 'HKLM:\SOFTWARE\Windhawk\Engine\Mods')) {
+if ((Test-Path -LiteralPath $regBak) -and -not (Test-Path 'HKLM:\SOFTWARE\NovaEngine\Engine\Mods')) {
     $null = & reg.exe import $regBak 2>&1
     if ($LASTEXITCODE -eq 0) { Ok '已从 registry-backup.reg 还原模块启用状态与个性化设置' }
     else { Warn '注册表还原失败，模块可能需要重新启用' }
 }
 else {
-    if (Test-Path 'HKLM:\SOFTWARE\Windhawk\Engine\Mods') { Ok '注册表中已有模块配置，跳过还原（不覆盖现有设置）' }
+    if (Test-Path 'HKLM:\SOFTWARE\NovaEngine\Engine\Mods') { Ok '注册表中已有模块配置，跳过还原（不覆盖现有设置）' }
     else { Warn "未找到 $regBak，模块启用状态需手工重设" }
 }
 
-try { Start-Service -Name Windhawk -ErrorAction Stop; Ok '服务已启动' }
+try { Start-Service -Name NovaEngine -ErrorAction Stop; Ok '服务已启动' }
 catch { Bad "服务启动失败: $($_.Exception.Message)" }
 
 Start-Sleep -Seconds 2
-$st = Get-Service -Name Windhawk -ErrorAction SilentlyContinue
+$st = Get-Service -Name NovaEngine -ErrorAction SilentlyContinue
 Write-Host ""
 if ($st -and $st.Status -eq 'Running') {
-    Write-Host "装配完成：Windhawk 服务运行中，模块数据位于 $root\Data\Engine" -ForegroundColor Green
+    Write-Host "装配完成：NovaEngine 服务运行中，模块数据位于 $root\Data\Engine" -ForegroundColor Green
     Write-Host "提示：已运行的进程需要重启（或重启系统）才会加载新位置的模块。" -ForegroundColor Gray
 }
 else {

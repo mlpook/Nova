@@ -39,7 +39,7 @@ export function musicSettings({preferences=DEFAULT_MUSIC_PREFERENCES,loaded=fals
       <div class="MusicBackgroundSetting" data-music-background-picker><div class="MusicSettingRow"><span>背景设置</span><span data-music-background-name>${escape(background.media?.name||'')}</span></div><div class="MusicBackgroundActions"><button type="button" data-music-background-trigger aria-haspopup="menu" aria-expanded="false" ${!background.loaded||background.pending?'disabled':''}>自选背景</button></div>
         <div class="MusicBackgroundSourceMenu" data-music-background-menu role="menu" hidden>
           <button type="button" role="menuitem" data-music-background-action="choose" ${!background.loaded||background.pending?'disabled':''}>${MUSIC_BACKGROUND_SOURCE_ICONS.folder}文件夹</button>
-          <button type="button" role="menuitem" data-music-background-action="gallery" ${!background.loaded||background.pending?'disabled':''}>${MUSIC_BACKGROUND_SOURCE_ICONS.local}Lume 本地</button>
+          <button type="button" role="menuitem" data-music-background-action="gallery" ${!background.loaded||background.pending?'disabled':''}>${MUSIC_BACKGROUND_SOURCE_ICONS.local}Nova 本地</button>
           <button type="button" role="menuitem" data-music-background-action="clear" aria-label="移除背景" ${!background.loaded||background.pending||!background.media?'disabled':''} ${background.media?'':'hidden'}>${MUSIC_ICONS.remove}移除背景</button>
         </div><p data-music-background-error role="alert" ${background.error?'':'hidden'}>${escape(background.error)}</p></div>
     </div>

@@ -181,7 +181,7 @@ int main() {
     WNDCLASSEXW wc{}; wc.cbSize = sizeof(wc); wc.hInstance = GetModuleHandleW(nullptr);
     wc.lpfnWndProc = DefWindowProcW; wc.lpszClassName = L"SHELLDLL_DefView";
     Check(RegisterClassExW(&wc) != 0, "private class");
-    HWND shell = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"Lume 桌面图标运行时验证",
+    HWND shell = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"Nova 桌面图标运行时验证",
                                  WS_POPUP | WS_VISIBLE, 60, 60, 220, 160, nullptr, nullptr, wc.hInstance, nullptr);
     HWND list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE, 0, 0, 220, 160,
                                 shell, nullptr, wc.hInstance, nullptr);
@@ -280,7 +280,7 @@ int main() {
           "desktop disappearance detaches old target");
         {
         std::lock_guard<std::mutex> lock(targetsMutex);
-        shell = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"Lume 重建桌面验证",
+        shell = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"Nova 重建桌面验证",
             WS_POPUP | WS_VISIBLE, 60, 60, 220, 160, nullptr, nullptr, wc.hInstance, nullptr);
         list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE, 0, 0, 220, 160,
             shell, nullptr, wc.hInstance, nullptr);

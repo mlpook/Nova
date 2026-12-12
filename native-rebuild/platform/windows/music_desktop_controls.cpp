@@ -483,7 +483,7 @@ struct MusicDesktopControls::Impl {
                 try { callback(action, prefs); } catch (...) {}
             }
         };
-        window = std::make_unique<NativeWidgetWindow>(instance, L"Lume Music",
+        window = std::make_unique<NativeWidgetWindow>(instance, L"Nova Music",
             MusicDesktopControls::Limits, std::move(ports));
     }
     ~Impl() { Shutdown(); }
@@ -517,7 +517,7 @@ struct MusicDesktopControls::Impl {
         // SMTC GetForWindow requires a top-level HWND, not HWND_MESSAGE.
         // No WS_VISIBLE, owner, taskbar entry, activation or desktop material.
         dispatcher = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-            wc.lpszClassName, L"Lume Music Media", WS_POPUP, 0, 0, 1, 1,
+            wc.lpszClassName, L"Nova Music Media", WS_POPUP, 0, 0, 1, 1,
             nullptr, nullptr, instance, this);
         return dispatcher != nullptr;
     }
@@ -649,7 +649,7 @@ struct MusicDesktopControls::Impl {
             L"\u4e0a\u4e00\u9996", state.playing ? L"\u6682\u505c" : L"\u64ad\u653e",
             L"\u4e0b\u4e00\u9996", L"\u64ad\u653e\u8fdb\u5ea6",
             state.title + L"\n" + state.artist + L"\n" + state.album};
-        SetWindowTextW(window->Handle(), (L"Lume Music: "+state.title).c_str());
+        SetWindowTextW(window->Handle(), (L"Nova Music: "+state.title).c_str());
         for (UINT_PTR id = 1; id <= 5; ++id) {
             const auto r = id <= 3 ? layout.buttons[id-1] : id == 4 ? layout.seek :
                 WidgetRect{layout.title.x, layout.title.y, layout.title.width,
@@ -781,7 +781,7 @@ struct MusicDesktopControls::Impl {
         }
         try {
             if (external) {
-                // Another program's music: Lume has nothing of its own to announce.
+                // Another program's music: Nova has nothing of its own to announce.
                 Check(controls->put_PlaybackStatus(Media::MediaPlaybackStatus_Closed));
                 Check(controls->put_IsEnabled(false));
                 Check(updater->ClearAll()); Check(updater->Update()); metadataDirty = true;

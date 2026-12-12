@@ -771,7 +771,7 @@ struct DesktopApplication::State {
         value.create=[this]{CreateMusicDesktop();};
         return value;
     }
-    // The session number of another program's music in a music widget; Lume's
+    // The session number of another program's music in a music widget; Nova's
     // own sessions count up from one.
     static constexpr std::uint64_t kExternalMusicSession=0xFFFFFFFFFFFFFF00ull;
     bool MusicWidgetOnDesktop()const{
@@ -780,7 +780,7 @@ struct DesktopApplication::State {
         return false;
     }
     // What another player is playing, as the music widget's snapshot; nothing
-    // while Lume has a track of its own or no other player is active.
+    // while Nova has a track of its own or no other player is active.
     std::optional<music::MusicSnapshot> ExternalMusic(const music::MusicSnapshot& own){
         if(own.current||options.verification||!MusicWidgetOnDesktop())return std::nullopt;
         const auto media=systemMedia.Snapshot();
@@ -801,7 +801,7 @@ struct DesktopApplication::State {
         for(auto& extra:musicDesktopExtras)if(extra&&extra->Enabled())extra->Update(shown,other.has_value());
     }
     // Once a second: another player's track, position and state are only
-    // learnt by asking. Lume's own playback arrives through DrainPendingWork.
+    // learnt by asking. Nova's own playback arrives through DrainPendingWork.
     inline static State* externalMusicOwner=nullptr;
     static void CALLBACK ExternalMusicTick(HWND,UINT,UINT_PTR,DWORD){
         auto* self=externalMusicOwner;
@@ -1112,7 +1112,7 @@ struct DesktopApplication::State {
     }
 
     static std::wstring WindhawkRepoCache() {
-        std::wstring directory=EnvironmentPath(L"LOCALAPPDATA",L"\\Lume");
+        std::wstring directory=EnvironmentPath(L"LOCALAPPDATA",L"\\Nova");
         if(directory.empty())return {};
         CreateDirectoryW(directory.c_str(),nullptr);
         return directory+L"\\windhawk-repo.json";
@@ -1186,7 +1186,7 @@ struct DesktopApplication::State {
     }
 
     // Scratch copy of a repository mod source, written before `mod install --file`.
-    // 放在 Lume 自己的目录里，整个应用就是一个自包含的包，不往系统临时目录丢东西。
+    // 放在 Nova 自己的目录里，整个应用就是一个自包含的包，不往系统临时目录丢东西。
     static std::wstring ModCacheDir() {
         wchar_t buffer[MAX_PATH]{};
         const DWORD length=GetModuleFileNameW(nullptr,buffer,MAX_PATH);
@@ -1474,7 +1474,7 @@ struct DesktopApplication::State {
             bool running=false;
             const SC_HANDLE manager=OpenSCManagerW(nullptr,nullptr,SC_MANAGER_CONNECT);
             if(manager) {
-                const SC_HANDLE service=OpenServiceW(manager,L"Windhawk",SERVICE_QUERY_STATUS);
+                const SC_HANDLE service=OpenServiceW(manager,L"NovaEngine",SERVICE_QUERY_STATUS);
                 if(service) {
                     SERVICE_STATUS_PROCESS status{};
                     DWORD needed=0;
@@ -1589,7 +1589,7 @@ struct DesktopApplication::State {
         if(signature.empty()||!diagnosticTray||options.verification||exiting)return;
         std::string titles;
         for(const auto& check:checks)if(check.status==CheckStatus::Problem)titles+=(titles.empty()?"":"、")+check.title;
-        diagnosticTray->ShowNotice(L"Lume 自检发现问题",Wide("“"+titles+"”可能无法正常工作。点击查看原因和解决办法。"));
+        diagnosticTray->ShowNotice(L"Nova 自检发现问题",Wide("“"+titles+"”可能无法正常工作。点击查看原因和解决办法。"));
     }
     void DrainReport() {
         const auto result=diagnosticJobs.Drain();
@@ -2070,7 +2070,7 @@ int RunDesktopApplication(HINSTANCE instance){
     if(const auto dataRoot=lume::platform::windows::GetUserDataRootPath();!dataRoot.empty())
         lume::platform::windows::diag::Initialize(std::filesystem::u8path(dataRoot)/L"Diagnostics");
     lume::platform::windows::diag::InstallCrashHandler();
-    lume::platform::windows::diag::Log("app",std::string("Lume ")+lume::application_settings::CurrentVersion+" started"+
+    lume::platform::windows::diag::Log("app",std::string("Nova ")+lume::application_settings::CurrentVersion+" started"+
         (launch.kind==lume::platform::windows::ShellLaunchKind::TrayOnly?" at sign-in (tray only)":"")+", pid "+std::to_string(GetCurrentProcessId()));
     // The environment once per run, off the startup path.
     std::thread([]{

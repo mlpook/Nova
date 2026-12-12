@@ -116,7 +116,7 @@ int main() {
     prefs.y = work.top + 60;
     widget.Configure(prefs);
     widget.Start();
-    std::vector<lume::dock::Item> items{{lume::dock::Kind::Launchpad, {}, "L", false}, {lume::dock::Kind::Lume, {}, "Lume", false},
+    std::vector<lume::dock::Item> items{{lume::dock::Kind::Launchpad, {}, "L", false}, {lume::dock::Kind::Nova, {}, "Nova", false},
                                         {lume::dock::Kind::Pinned, "C:\\A\\a.exe", "A", false}};
     DockWindow dock(wc.hInstance, {});
     dock.Show(items, true);

@@ -1025,8 +1025,8 @@ struct MpvProcessController::Impl {
         if (!SetInformationJobObject(player.job.Get(), JobObjectExtendedLimitInformation,
                                      &limits, sizeof(limits))) return Fail("MPV_JOB_CONFIGURE_FAILED");
         player.pipeName = NewPipeName();
-        // Only Lume's own stream plugin, from beside mpv.exe; no user scripts.
-        // Installed beside mpv.exe; a build tree has it beside Lume's executable.
+        // Only Nova's own stream plugin, from beside mpv.exe; no user scripts.
+        // Installed beside mpv.exe; a build tree has it beside Nova's executable.
         std::error_code pluginError;
         auto plugin = program.parent_path() / L"lume-mpv-stream.dll";
         if (!std::filesystem::is_regular_file(plugin, pluginError)) {
@@ -1036,7 +1036,7 @@ struct MpvProcessController::Impl {
         }
         player.streamPlugin = std::filesystem::is_regular_file(plugin, pluginError);
         std::vector<std::wstring> arguments = {
-            L"--no-config", L"--no-terminal", L"--title=Lume Wallpaper",
+            L"--no-config", L"--no-terminal", L"--title=Nova Wallpaper",
             L"--audio=no", L"--volume=0", L"--mute=yes", L"--msg-level=all=warn",
             L"--loop-file=inf", L"--keep-open=yes", L"--image-display-duration=inf",
             L"--demuxer-max-bytes=8MiB", L"--demuxer-max-back-bytes=2MiB",

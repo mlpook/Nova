@@ -93,9 +93,9 @@ void Scenario(bool visual) {
     WNDCLASSW wc{}; wc.lpfnWndProc = FixtureProcedure; wc.hInstance = GetModuleHandleW(nullptr);
     wc.lpszClassName = L"LumeDockInteractionFixture"; wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
     RegisterClassW(&wc);
-    HWND first = CreateWindowExW(0, wc.lpszClassName, L"文档一 · Lume 预览验证", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+    HWND first = CreateWindowExW(0, wc.lpszClassName, L"文档一 · Nova 预览验证", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
         100, 100, 620, 360, nullptr, nullptr, wc.hInstance, nullptr);
-    HWND second = CreateWindowExW(0, wc.lpszClassName, L"文档二 · Lume 预览验证", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+    HWND second = CreateWindowExW(0, wc.lpszClassName, L"文档二 · Nova 预览验证", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
         180, 140, 620, 360, nullptr, nullptr, wc.hInstance, nullptr);
     Check(first && second, "fixture windows created");
     ShowWindow(first, SW_SHOWNOACTIVATE); ShowWindow(second, SW_SHOWNOACTIVATE);

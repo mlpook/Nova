@@ -42,7 +42,7 @@ test("account bridge permits only bounded profile commands, never tokens or URLs
   assert.equal(typeof bridge.account, "function");
   for (const action of ["snapshot", "login", "cancelLogin", "logout", "refresh", "chooseAvatar"])
     assert.equal(bridge.account(action), true);
-  assert.equal(bridge.account("updateName", { value: "Lume user" }), true);
+  assert.equal(bridge.account("updateName", { value: "Nova user" }), true);
   assert.equal(bridge.account("updateName", { value: "\u6c88\u57ce\ud83c\udf1f" }), true);
   for (const value of ["", "a", "a".repeat(33), "a\nb", "a\u0000b", "a\ud800"])
     assert.equal(bridge.account("updateName", { value }), false);

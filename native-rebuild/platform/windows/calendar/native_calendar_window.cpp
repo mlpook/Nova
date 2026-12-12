@@ -78,7 +78,7 @@ bool NativeCalendarWindow::Start(bool preservePosition) {
     WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.hInstance=instance_;wc.lpfnWndProc=WindowProc;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.lpszClassName=kClass;
     if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){renderer_.reset();return false;}
     const auto& profile=*preferences_.Active();
-    window_=CreateWindowExW(WS_EX_LAYERED|WS_EX_TOOLWINDOW,kClass,L"Lume Calendar",WS_POPUP,profile.x,profile.y,1,1,nullptr,nullptr,instance_,this);
+    window_=CreateWindowExW(WS_EX_LAYERED|WS_EX_TOOLWINDOW,kClass,L"Nova Calendar",WS_POPUP,profile.x,profile.y,1,1,nullptr,nullptr,instance_,this);
     if(!window_){renderer_.reset();return false;}
     if(!window_layer::Register(window_,window_layer::Kind::Desktop)){Stop();return false;}
     SetPropW(window_,lume::window_ids::DesktopWidgetProp,reinterpret_cast<HANDLE>(1));SetPropW(window_,widget_snap::Capability,reinterpret_cast<HANDLE>(1));dpi_=GetDpiForWindow(window_);if(!dpi_)dpi_=96;

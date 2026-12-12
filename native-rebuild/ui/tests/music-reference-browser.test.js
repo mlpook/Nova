@@ -46,7 +46,7 @@ test('seven historical renderers paint real Edge frames and honor iframe deltas'
         window.addEventListener('message',event=>messages.push(event.data));
         window.fixture={lines:Array.from({length:12},(_,i)=>({startTime:i*6,endTime:i*6+6,
           fullText:['\u98ce\u7a7f\u8fc7\u4e86\u5c71\u8c37','\u7a97\u5916\u4eae\u8d77\u5fae\u5149','A melody through the night'][i%3],words:[],translation:''})),
-          current:{id:'reference-fixture',title:'\u5c71\u95f4\u6765\u4fe1',artist:'Lume',album:'Reference',artwork:'assets/music/forest.webp'},
+          current:{id:'reference-fixture',title:'\u5c71\u95f4\u6765\u4fe1',artist:'Nova',album:'Reference',artwork:'assets/music/forest.webp'},
           currentTime:25,activeLineIndex:4,duration:72,playing:true,visible:true};
         const frame=document.createElement('iframe');frame.id='stage';frame.style.cssText='width:100%;height:100%;border:0;display:block';
         frame.setAttribute('sandbox','allow-scripts allow-same-origin');

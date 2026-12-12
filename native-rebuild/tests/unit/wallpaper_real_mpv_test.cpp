@@ -174,7 +174,7 @@ int main(int argc, char** argv) {
     Expect(!displays.empty(), "one display enumerated");
     if (displays.empty()) return 1;
     const auto window = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"STATIC",
-                                        L"Lume wallpaper isolated verification", WS_POPUP,
+                                        L"Nova wallpaper isolated verification", WS_POPUP,
                                         -30000, -30000, 640, 360, nullptr, nullptr,
                                         GetModuleHandleW(nullptr), nullptr);
     Expect(window != nullptr, "owned off-screen verification window");

@@ -436,7 +436,7 @@ LRESULT CALLBACK Fixture(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
         HBRUSH brush=CreateSolidBrush(RGB(38,73,116));FillRect(dc,&r,brush);DeleteObject(brush);
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));
         if (!GetWindowLongPtrW(hwnd,GWLP_USERDATA))
-            DrawTextW(dc,L"Lume 跨进程动画测试窗口",-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+            DrawTextW(dc,L"Nova 跨进程动画测试窗口",-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
         if (msg==WM_PAINT) EndPaint(hwnd,&paint);
         return 0;
     }
@@ -459,7 +459,7 @@ LRESULT CALLBACK Fixture(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
                 ShowWindow(hwnd,SW_RESTORE);
                 break;
             case 16: {
-                const auto auxiliary=CreateWindowExW(0,L"LumeMinimizeFixture",L"Lume auxiliary window",
+                const auto auxiliary=CreateWindowExW(0,L"LumeMinimizeFixture",L"Nova auxiliary window",
                     WS_OVERLAPPEDWINDOW,205,155,600,420,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
                 if (!auxiliary) return 0;
                 SetPropW(auxiliary,AuxiliaryWindow,LongToHandle(1));
@@ -569,7 +569,7 @@ int wmain(int argc,wchar_t** argv) {
         RetainedOwnershipRegression(payloadDirectory);
     }
     wchar_t exe[32768]{};GetModuleFileNameW(nullptr,exe,32768);
-    const auto title=L"Lume minimize fixture "+std::to_wstring(GetCurrentProcessId());
+    const auto title=L"Nova minimize fixture "+std::to_wstring(GetCurrentProcessId());
     std::wstring command=L"\""+std::wstring(exe)+L"\" --child \""+title+L"\"";
     STARTUPINFOW si{};si.cb=sizeof(si);PROCESS_INFORMATION pi{};
     fixtureJob=CreateJobObjectW(nullptr,nullptr);

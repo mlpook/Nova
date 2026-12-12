@@ -63,7 +63,7 @@ struct Preferences {
     int reflectionRatio = DefaultReflectionRatio;
     int reflectionTransparency = DefaultReflectionTransparency;
     bool systemTray = false;   // retired status strip; kept only so old files round-trip
-    bool controlCenter = true; // Lume control center at the right edge
+    bool controlCenter = true; // Nova control center at the right edge
     bool showRunning = true;   // separate running-app section; pinned running state is retained
     bool runningPreview = false;
     bool animation = false, animateRestore = true, animateLaunch = true, animateClose = true;
@@ -84,9 +84,9 @@ struct Preferences {
     int launchpadScale=DefaultLaunchpadScale;
     int launchpadIconScale=DefaultLaunchpadIconScale;
     bool launchpadMaximized = false;      // the launchpad fills the work area above the Dock
-    bool lumeVisible = true;              // whether the Lume manager icon is shown
+    bool lumeVisible = true;              // whether the Nova manager icon is shown
     int lumePosition = 0;                 // insertion slot among pinned items (0 = first)
-    std::vector<std::string> pinned;  // Dock order around the optional Lume item.
+    std::vector<std::string> pinned;  // Dock order around the optional Nova item.
     std::vector<std::string> added;   // Launchpad items besides the desktop.
     std::vector<std::string> order;   // Launchpad arrangement; unlisted items follow by name.
     std::vector<std::string> removed; // Desktop paths the user removed from the launchpad.
@@ -125,7 +125,7 @@ std::vector<Entry> Filter(const std::vector<Entry>&, std::string_view query, con
 int PageCount(std::size_t items);
 std::vector<Entry> PageItems(const std::vector<Entry>&, int page);
 
-enum class Kind { Launchpad, Lume, Pinned, Running, Separator, Collection, Window, SystemTray, StartMenu };
+enum class Kind { Launchpad, Nova, Pinned, Running, Separator, Collection, Window, SystemTray, StartMenu };
 struct RunningApp {
     std::string executable, name;
     bool asWindows = false;  // shown as its window thumbnails instead of a running icon
@@ -143,7 +143,7 @@ struct Item {
     Kind kind = Kind::Pinned;
     std::string path, name;
     bool running = false;
-    // Pinned items carry their index in Preferences::pinned. The Lume item
+    // Pinned items carry their index in Preferences::pinned. The Nova item
     // carries its insertion slot among those pinned items. This keeps
     // activation and drag commits independent of the visible item index.
     std::size_t orderIndex = static_cast<std::size_t>(-1);

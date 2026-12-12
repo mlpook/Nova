@@ -27,7 +27,7 @@ Bytes DpapiCredentials::Protect(std::string_view input, bool decrypt) {
     DATA_BLOB entropy{static_cast<DWORD>(entropy_.size()), entropy_.data()}, output{};
     const auto success = decrypt
         ? CryptUnprotectData(&source, nullptr, &entropy, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output)
-        : CryptProtectData(&source, L"Lume account credentials", &entropy, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output);
+        : CryptProtectData(&source, L"Nova account credentials", &entropy, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output);
     if (!success) throw Failure(decrypt ? Error::CredentialCorrupt : Error::Storage);
     Bytes bytes(output.pbData, output.pbData + output.cbData);
     SecureZeroMemory(output.pbData, output.cbData); LocalFree(output.pbData);

@@ -47,7 +47,7 @@ void Menu(HWND owner,bool row,int selection,std::function<void()> before={}){
  POINT point{MulDiv(row?60:140,GetDpiForWindow(owner),96),MulDiv(row?56:24,GetDpiForWindow(owner),96)};ClientToScreen(owner,&point);
  SendMessageW(owner,WM_CONTEXTMENU,reinterpret_cast<WPARAM>(owner),MAKELPARAM(point.x,point.y));KillTimer(nullptr,timer);menuDrive=nullptr;Check(drive.driven,"real checklist context menu opened");
 }
-std::vector<HWND> Checklists(){std::vector<HWND> out;EnumThreadWindows(GetCurrentThreadId(),[](HWND h,LPARAM p)->BOOL{wchar_t title[80]{};GetWindowTextW(h,title,80);if(std::wstring(title)==L"Lume 今日待办")reinterpret_cast<std::vector<HWND>*>(p)->push_back(h);return TRUE;},reinterpret_cast<LPARAM>(&out));return out;}
+std::vector<HWND> Checklists(){std::vector<HWND> out;EnumThreadWindows(GetCurrentThreadId(),[](HWND h,LPARAM p)->BOOL{wchar_t title[80]{};GetWindowTextW(h,title,80);if(std::wstring(title)==L"Nova 今日待办")reinterpret_cast<std::vector<HWND>*>(p)->push_back(h);return TRUE;},reinterpret_cast<LPARAM>(&out));return out;}
 HWND Editor(HWND owner){HWND found=nullptr;while((found=FindWindowExW(nullptr,found,L"LumeTodoSheetWindow",nullptr))){if(GetWindow(found,GW_OWNER)==owner)return found;}return nullptr;}
 // The shared task sheet is a WebView page; tests post its messages directly.
 bool SheetSave(HWND editor,const std::string& action,const std::string& fields){
@@ -114,7 +114,7 @@ int main(int argc,char** argv){try{
  if(preview){
   WNDCLASSW cls{};cls.lpfnWndProc=Backdrop;cls.hInstance=GetModuleHandleW(nullptr);cls.lpszClassName=L"LumeTodayTodoPreviewBackdrop";RegisterClassW(&cls);
   const int x=GetSystemMetrics(SM_CXSCREEN)/2-210,y=GetSystemMetrics(SM_CYSCREEN)/2-190;
-  background=CreateWindowExW(WS_EX_TOOLWINDOW,cls.lpszClassName,L"Lume preview",WS_POPUP|WS_VISIBLE,x-60,y-60,650,480,nullptr,nullptr,cls.hInstance,nullptr);
+  background=CreateWindowExW(WS_EX_TOOLWINDOW,cls.lpszClassName,L"Nova preview",WS_POPUP|WS_VISIBLE,x-60,y-60,650,480,nullptr,nullptr,cls.hInstance,nullptr);
   prefs.x=x;prefs.y=y;prefs.placed=true;Check(store.Save("widget",prefs),"preview position");
  }
  unsigned changed=0;

@@ -966,7 +966,7 @@ struct DynamicIslandSession::Impl {
             RefreshScreens();
             if(focusChanged)Paint();
             if(!analysisVisible.load(std::memory_order_relaxed))return;
-            // Lume Music has priority; otherwise follow the current Windows media
+            // Nova Music has priority; otherwise follow the current Windows media
             // session every second so position, track and state stay current.
             if((model.Playback().available&&!external)||!options.externalMedia)return;
             if(auto media=options.externalMedia()) { external=true;Expect(*media);model.Update(std::move(*media)); Paint(); }
@@ -1212,7 +1212,7 @@ void DynamicIslandSession::PollNotifications(){impl_->PollNotifications();}
 std::wstring DynamicIslandSession::State()const{return impl_->State();}
 void DynamicIslandSession::Update(dynamic_island::Media media){
     if(impl_->stopped)return;
-    // Keep a Windows media session on screen while Lume has nothing to play.
+    // Keep a Windows media session on screen while Nova has nothing to play.
     if(!media.available&&impl_->external)return;
     if(media.available)impl_->external=false;
     impl_->Expect(media);

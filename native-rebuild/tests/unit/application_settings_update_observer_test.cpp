@@ -64,7 +64,7 @@ template<class Session> void Verify() {
               "future manifest fixture is newer than the compiled project version");
         ApplicationSettingsOptions options;
         options.verification = true;
-        options.testPorts = {std::make_shared<File>(), std::make_shared<Startup>(), transport, L"C:\\Lume\\LumeShell.exe"};
+        options.testPorts = {std::make_shared<File>(), std::make_shared<Startup>(), transport, L"C:\\Nova\\LumeShell.exe"};
         std::vector<std::pair<bool, ManifestResult>> observed;
         const auto owner = GetCurrentThreadId();
         Session session(GetModuleHandleW(nullptr), options, {}, [](bool) { return false; });

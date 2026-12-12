@@ -129,7 +129,7 @@ bool AllExited(const std::vector<Process>& processes) {
 InstallShutdownResult StopInstalledLume(const fs::path& directory, InstallShutdownTiming timing) {
     if (directory.empty() || !directory.is_absolute()) return InstallShutdownResult::InvalidDirectory;
     fs::path root(Canonical(directory));
-    // Missing directories canonicalize "Lume\\." to "Lume\\"; existing ones do not.
+    // Missing directories canonicalize "Nova\\." to "Nova\\"; existing ones do not.
     // Remove only the empty terminal component before building the boundary prefix.
     while (root.has_relative_path() && !root.has_filename()) root = root.parent_path();
     if (root.empty() || root == root.root_path()) return InstallShutdownResult::InvalidDirectory;
@@ -197,7 +197,7 @@ InstallShutdownResult RunInstallShutdownWorker(const fs::path& executable,
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.lpAttributeList = attributes;
     PROCESS_INFORMATION info{};
-    // Only this new worker belongs to the job, never an installed Lume process.
+    // Only this new worker belongs to the job, never an installed Nova process.
     // Assign it during creation so a supervisor crash cannot orphan it.
     const bool created = CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE,
         CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,

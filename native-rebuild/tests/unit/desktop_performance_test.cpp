@@ -12,7 +12,7 @@ HWND PerformanceWindow(){
     HWND result=nullptr;
     EnumThreadWindows(GetCurrentThreadId(),[](HWND hwnd,LPARAM data)->BOOL{
         wchar_t title[80]{};GetWindowTextW(hwnd,title,80);
-        if(std::wstring(title)==L"Lume 性能")*reinterpret_cast<HWND*>(data)=hwnd;
+        if(std::wstring(title)==L"Nova 性能")*reinterpret_cast<HWND*>(data)=hwnd;
         return TRUE;
     },reinterpret_cast<LPARAM>(&result));
     return result;

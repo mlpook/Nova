@@ -47,7 +47,7 @@ test('settings, preview and HTTP client identities use the new release', () => {
     assert.doesNotMatch(source, /1\.0\.2\.1/, relative);
   }
   const acceptanceTitle = read('packaging/AcceptanceNotes-seven-features.txt').split(/\r?\n/, 1)[0];
-  assert.ok(acceptanceTitle.startsWith(`Lume ${version} - `));
+  assert.ok(acceptanceTitle.startsWith(`Nova ${version} - `));
 });
 
 test('protected playback audit stays inside the new workspace', () => {

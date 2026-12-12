@@ -10,7 +10,7 @@ namespace lume::platform::windows {
 namespace {
 thread_local std::vector<DockDesktopLayer*> watchers;
 bool OwnOverlay(HWND window) {
-    // Do not exempt the whole process: Lume's management/music window must
+    // Do not exempt the whole process: Nova's management/music window must
     // cover the Dock just like a browser or game. Only desktop surfaces and
     // the launchpad's own window family are part of the Dock interaction.
     for (unsigned depth = 0; window && depth < 16; ++depth) {

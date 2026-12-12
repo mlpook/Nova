@@ -556,7 +556,7 @@ int main(int argc, char** argv) {
     if (displays.empty()) return 1;
 
     const auto parent = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"STATIC",
-        L"Lume static wallpaper isolated verification", WS_POPUP, -30000, -30000,
+        L"Nova static wallpaper isolated verification", WS_POPUP, -30000, -30000,
         640, 360, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     Expect(parent != nullptr, "static playback test creates an owned off-screen parent");
     if (!parent) return 1;

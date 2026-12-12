@@ -211,8 +211,8 @@ int main() {
         session.HandlePage(P::CalendarEnable,nullptr);session.Shutdown();
         Check(weatherRequests==std::vector<bool>({true,false,true,false,true,false}),"shutdown releases island weather");
     }
-    Check(platform::windows::GetCalendarPreferencesPath()==(local/L"Lume"/L"calendar-preferences.json").u8string(),"calendar path isolated from unchanged clock path");
-    Check(platform::windows::GetUiPreferencesPath()==(local/L"Lume"/L"ui-preferences.json").u8string(),"clock filename unchanged");
+    Check(platform::windows::GetCalendarPreferencesPath()==(local/L"Nova"/L"calendar-preferences.json").u8string(),"calendar path isolated from unchanged clock path");
+    Check(platform::windows::GetUiPreferencesPath()==(local/L"Nova"/L"ui-preferences.json").u8string(),"clock filename unchanged");
     std::cout<<"calendar_session_test artifacts="<<root.u8string()<<" result="<<(passed?"passed":"failed")<<'\n';
     return passed?0:1;
 }

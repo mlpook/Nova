@@ -20,6 +20,7 @@ native-rebuild/ui.orig-backup/
 native-rebuild/ui.orig-backup*/
 *.bak
 *.orig
+*.orig-backup
 *.rej
 ~$*
 *.tmp

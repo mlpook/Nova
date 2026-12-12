@@ -66,7 +66,7 @@ void VerifyDefaultAutostartBoundary() {
         auto transport = std::make_shared<Transport>();
         ApplicationSettingsOptions options;
         options.verification = verification;
-        options.testPorts = {file, startup, transport, L"C:\\Lume\\LumeShell.exe"};
+        options.testPorts = {file, startup, transport, L"C:\\Nova\\LumeShell.exe"};
         ApplicationSettingsSession session(GetModuleHandleW(nullptr), options, {}, [](bool) { return true; });
         Check(startup->reads == 0 && startup->writes == 0 && file->value.status == ReadStatus::Missing,
               "会话构造只读配置，不注册或持久化默认值");
@@ -86,10 +86,10 @@ void VerifyDefaultAutostartBoundary() {
     auto disabled = std::make_shared<File>();
     disabled->value = {ReadStatus::Loaded, EncodePreferences({"zh-CN", true, false})};
     auto legacyStartup = std::make_shared<Startup>();
-    legacyStartup->value = EnabledStartupEntry(L"\"C:\\Lume\\lume.exe\" -tray-only");
+    legacyStartup->value = EnabledStartupEntry(L"\"C:\\Nova\\lume.exe\" -tray-only");
     ApplicationSettingsOptions legacyVerification;
     legacyVerification.verification = true;
-    legacyVerification.testPorts = {disabled, legacyStartup, std::make_shared<Transport>(), L"C:\\Lume\\LumeShell.exe"};
+    legacyVerification.testPorts = {disabled, legacyStartup, std::make_shared<Transport>(), L"C:\\Nova\\LumeShell.exe"};
     ApplicationSettingsSession legacySession(GetModuleHandleW(nullptr), legacyVerification, {}, [](bool) { return true; });
     Check(legacySession.Restore() && Pump([&] { return !legacySession.HasWork(); }) &&
           legacyStartup->writes == 0 && legacySession.Preferences().autostart &&
@@ -115,7 +115,7 @@ void VerifyRuntimeErrorAtPageBoundary() {
     transport->current = true;
     ApplicationSettingsOptions options;
     options.verification = true;
-    options.testPorts = {file, startup, transport, L"C:\\Lume\\LumeShell.exe"};
+    options.testPorts = {file, startup, transport, L"C:\\Nova\\LumeShell.exe"};
     bool runtime = true;
     int calls = 0;
     bool expectMismatch = false;
@@ -164,9 +164,9 @@ void VerifyPreferenceSaveOnExit() {
         auto file = std::make_shared<File>();
         file->value = {ReadStatus::Loaded, EncodePreferences({"zh-CN", false, true})};
         auto startup = std::make_shared<Startup>();
-        startup->value = EnabledStartupEntry(*StartupCommand(L"C:/Lume/LumeShell.exe"));
+        startup->value = EnabledStartupEntry(*StartupCommand(L"C:/Nova/LumeShell.exe"));
         ApplicationSettingsOptions options; options.verification = true;
-        options.testPorts = {file, startup, std::make_shared<Transport>(), L"C:/Lume/LumeShell.exe"};
+        options.testPorts = {file, startup, std::make_shared<Transport>(), L"C:/Nova/LumeShell.exe"};
         std::atomic<bool> entered{false}, release{false};
         int notifications = 0;
         ApplicationSettingsSession session(GetModuleHandleW(nullptr), options,
@@ -212,7 +212,7 @@ int main() {
     auto transport = std::make_shared<Transport>();
     ApplicationSettingsOptions options;
     options.verification = true;
-    options.testPorts = {file, startup, transport, L"C:\\Lume Native\\LumeShell.exe"};
+    options.testPorts = {file, startup, transport, L"C:\\Nova Native\\LumeShell.exe"};
     startup->value = EnabledStartupEntry(*StartupCommand(options.testPorts.executablePath));
     const auto owner = GetCurrentThreadId();
     std::atomic<int> balancedCalls{0};

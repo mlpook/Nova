@@ -20,18 +20,18 @@ export const REFRESH_ICON=actionIcon(actionPaths.refresh);
 
 const text={
   'zh-CN':{
-    login:'登录 Lume',cancelLogin:'取消登录',logout:'退出登录',refresh:'刷新资料',updateName:'保存更改',chooseAvatar:'更换头像',snapshot:'重试',
-    signedOut:'登录后可管理 Lume 用户资料。',restoring:'正在恢复登录状态...',authorizing:'请在浏览器中完成登录...',
+    login:'登录 Nova',cancelLogin:'取消登录',logout:'退出登录',refresh:'刷新资料',updateName:'保存更改',chooseAvatar:'更换头像',snapshot:'重试',
+    signedOut:'登录后可管理 Nova 用户资料。',restoring:'正在恢复登录状态...',authorizing:'请在浏览器中完成登录...',
     signedIn:'已登录',profileTitle:'个人资料',name:'昵称',avatar:'用户头像',sessionTitle:'账户会话',
     sessionDescription:'退出登录会移除此设备上保存的登录状态。',vip:'VIP 会员',unknownExpiry:'VIP 有效期未知',
-    expires:'有效期至',remaining:'剩余',expired:'VIP 已过期',saving:'正在处理...',saved:'资料已保存',fallbackName:'Lume 用户',
+    expires:'有效期至',remaining:'剩余',expired:'VIP 已过期',saving:'正在处理...',saved:'资料已保存',fallbackName:'Nova 用户',
   },
   en:{
-    login:'Sign in to Lume',cancelLogin:'Cancel sign-in',logout:'Sign out',refresh:'Refresh profile',updateName:'Save changes',chooseAvatar:'Change avatar',snapshot:'Retry',
-    signedOut:'Sign in to manage your Lume profile.',restoring:'Restoring your session...',authorizing:'Complete sign-in in your browser...',
+    login:'Sign in to Nova',cancelLogin:'Cancel sign-in',logout:'Sign out',refresh:'Refresh profile',updateName:'Save changes',chooseAvatar:'Change avatar',snapshot:'Retry',
+    signedOut:'Sign in to manage your Nova profile.',restoring:'Restoring your session...',authorizing:'Complete sign-in in your browser...',
     signedIn:'Signed in',profileTitle:'Profile',name:'Nickname',avatar:'User avatar',sessionTitle:'Account session',
     sessionDescription:'Signing out removes the saved session on this device.',vip:'VIP member',unknownExpiry:'VIP expiry is unknown',
-    expires:'Valid until',remaining:'Remaining',expired:'VIP expired',saving:'Working...',saved:'Profile saved',fallbackName:'Lume user',
+    expires:'Valid until',remaining:'Remaining',expired:'VIP expired',saving:'Working...',saved:'Profile saved',fallbackName:'Nova user',
   },
 };
 text['zh-TW']=Object.fromEntries(Object.entries(text['zh-CN']).map(([key,value])=>[

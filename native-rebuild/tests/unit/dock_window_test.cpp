@@ -206,7 +206,7 @@ int main(int argc, char** argv) {
         Check(bin&&pc&&dock_sources::IsRecycleBin(*bin)&&!dock_sources::IsRecycleBin(*pc)&&!dock_sources::IsRecycleBin("C:\\Windows\\notepad.exe"),"recycle bin shortcut recognised");
         Check(!dock_sources::Recycle(nullptr,{*bin}),"the recycle bin never recycles itself");
     }
-    const std::vector<Item> items{{Kind::Launchpad, {}, "Launchpad", false}, {Kind::Lume, {}, "Lume", true, 0},
+    const std::vector<Item> items{{Kind::Launchpad, {}, "Launchpad", false}, {Kind::Nova, {}, "Nova", true, 0},
                                   {Kind::Pinned, "C:\\Apps\\a.exe", "A", true, 0}, {Kind::Pinned, "C:\\Apps\\b.exe", "B", false, 1},
                                   {Kind::Pinned, "C:\\Apps\\c.exe", "C", false, 2}, {Kind::Separator, {}, {}, false},
                                   {Kind::Running, "C:\\Apps\\d.exe", "D", true}};
@@ -332,12 +332,12 @@ int main(int argc, char** argv) {
           "first pinned icon moves right past two others");
     const auto movedLeftAcrossLume = drag(4, -(pitch * 3 + pitch / 4));
     Check(movedLeftAcrossLume == std::tuple<std::size_t, std::size_t, std::size_t>{4, 0, 1},
-          "last pinned icon moves left across Lume");
+          "last pinned icon moves left across Nova");
     Check(drag(3, pitch + pitch / 4) == std::tuple<std::size_t, std::size_t, std::size_t>{3, 2, 0},
           "middle pinned icon moves one place right");
     const auto movedMiddleLeft = drag(3, -(pitch * 2 + pitch / 4));
     Check(movedMiddleLeft == std::tuple<std::size_t, std::size_t, std::size_t>{3, 0, 1},
-          "middle pinned icon moves one place left across Lume");
+          "middle pinned icon moves one place left across Nova");
     Check(drag(6, (centre[2] + centre[3]) / 2 - centre[6]) ==
               std::tuple<std::size_t, std::size_t, std::size_t>{6, 1, 0},
           "a running program dropped between pinned apps reports their insertion slot");
@@ -400,39 +400,39 @@ int main(int argc, char** argv) {
     const RECT restored = dock.ScreenBounds();
     Check(std::abs(restored.left - bounds.left) <= 2 && std::abs(restored.bottom - bounds.bottom) <= 2,
           "default layout restores centre and original height");
-    // Lume may be hidden or moved between pinned entries; its drag and
+    // Nova may be hidden or moved between pinned entries; its drag and
     // context hit must remain independent of the visible array index.
     const std::vector<Item> movedItems{{Kind::Launchpad, {}, "Launchpad", false},
                                        {Kind::Pinned, "C:\\Apps\\a.exe", "A", false, 0},
-                                       {Kind::Lume, {}, "Lume", true, 1},
+                                       {Kind::Nova, {}, "Nova", true, 1},
                                        {Kind::Pinned, "C:\\Apps\\b.exe", "B", false, 1}};
-    Check(dock.Show(movedItems, appearance), "dock shows Lume in a non-fixed slot");Pump(800);
+    Check(dock.Show(movedItems, appearance), "dock shows Nova in a non-fixed slot");Pump(800);
     SendMessageW(dock.Handle(), WM_LBUTTONDOWN, MK_LBUTTON, IconAt(dock, 1));
     SendMessageW(dock.Handle(), WM_LBUTTONUP, 0, IconAt(dock, 1));
     Check(activated == 1, "non-fixed pinned item remains clickable");
     context = 99;
     SendMessageW(dock.Handle(), WM_RBUTTONUP, 0, IconAt(dock, 2));
-    Check(context == 2, "moved Lume opens its item context menu");
+    Check(context == 2, "moved Nova opens its item context menu");
     moved = {99, 99, 99};
     const int movedPitch = dock.IconBounds(3).left - dock.IconBounds(2).left;
     const auto aBeforeLumeDrag = dock.IconBounds(1);
     const LPARAM lumeDragEnd = BeginDragBy(dock, 2, -std::max(20, movedPitch * 2));
     const auto aDuringLumeDrag = dock.IconBounds(1);
     Check(aDuringLumeDrag.left > aBeforeLumeDrag.left + 8,
-          "Lume drag makes the neighboring icon yield space");
+          "Nova drag makes the neighboring icon yield space");
     Pump(800);Check(!dock.Animating(),"stationary held drag stops its animation clock");
     SendMessageW(dock.Handle(),WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(GET_X_LPARAM(lumeDragEnd)+1,GET_Y_LPARAM(lumeDragEnd)));
     Check(dock.Animating(),"moving a held drag resumes frames");
     SendMessageW(dock.Handle(), WM_LBUTTONUP, 0, lumeDragEnd);
     SendMessageW(dock.Handle(), WM_MOUSELEAVE, 0, 0);Pump(700);
     Check(moved == std::tuple<std::size_t, std::size_t, std::size_t>{2, DockWindow::None, 0},
-          "Lume drag reports its primary insertion slot");
-    // A pinned icon crossing Lume must report the same side that the
+          "Nova drag reports its primary insertion slot");
+    // A pinned icon crossing Nova must report the same side that the
     // animated preview uses. In particular, dropping past the last pinned
-    // icon must not leave Lume in front of that icon after commit.
+    // icon must not leave Nova in front of that icon after commit.
     const std::vector<Item> crossItems{{Kind::Launchpad, {}, "Launchpad", false},
                                        {Kind::Pinned, "C:\\Apps\\a.exe", "A", false, 0},
-                                       {Kind::Lume, {}, "Lume", true, 1},
+                                       {Kind::Nova, {}, "Nova", true, 1},
                                        {Kind::Pinned, "C:\\Apps\\b.exe", "B", false, 1}};
     const auto centreOf = [&](std::size_t index) {
         const auto r = dock.IconBounds(index);
@@ -445,7 +445,7 @@ int main(int argc, char** argv) {
     DragBy(dock, 1, betweenLumeAndB - centreOf(1));
     SendMessageW(dock.Handle(), WM_MOUSELEAVE, 0, 0);Pump(700);
     Check(moved == std::tuple<std::size_t, std::size_t, std::size_t>{1, 0, 0},
-          "pinned drag between Lume and B preserves the primary order");
+          "pinned drag between Nova and B preserves the primary order");
     Check(dock.Show(crossItems, appearance), "dock resets cross-Lume drag fixture for trailing drop");Pump(800);
     moved = {99, 99, 99};
     const int afterB = centreOf(3) + std::max(20, crossPitch / 2);
@@ -494,7 +494,7 @@ int main(int argc, char** argv) {
     Check(!dock.Handle() && !dock.BarHandle(), "stop destroys both windows");
     {
         const std::vector<Item> trayItems{{Kind::Launchpad, {}, "Launchpad", false},
-            {Kind::Lume, {}, "Lume", true, 0}, {Kind::Separator, {}, {}, false},
+            {Kind::Nova, {}, "Nova", true, 0}, {Kind::Separator, {}, {}, false},
             {Kind::SystemTray, {}, "控制中心", false}};
         std::size_t trayActivated = DockWindow::None;
         DockWindowPorts trayPorts;
@@ -513,8 +513,8 @@ int main(int argc, char** argv) {
         trayDock.Stop();
     }
     {   // The Recycle Bin: files dropped on it go to dropOnto; a Dock icon dragged onto it is discarded.
-        const std::string binPath = "C:/Lume/bin.lnk";
-        const std::vector<Item> binItems{{Kind::Launchpad, {}, "Launchpad", false}, {Kind::Lume, {}, "Lume", true, 0},
+        const std::string binPath = "C:/Nova/bin.lnk";
+        const std::vector<Item> binItems{{Kind::Launchpad, {}, "Launchpad", false}, {Kind::Nova, {}, "Nova", true, 0},
                                          {Kind::Pinned, "C:/Apps/a.exe", "A", false, 0}, {Kind::Pinned, binPath, "Bin", false, 1}};
         std::vector<std::string> recycled;std::string discarded;std::size_t placed=99;
         DockWindowPorts binPorts;
@@ -587,7 +587,7 @@ int main(int argc, char** argv) {
         HWND source = CreateWindowExW(0, wc.lpszClassName, L"Fixture", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 80, 640, 400,
                                       nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
         Pump(300);ShowWindow(source, SW_MINIMIZE);
-        // A running minimize animation (a real Lume on this desktop) defers the minimize.
+        // A running minimize animation (a real Nova on this desktop) defers the minimize.
         for (int i = 0; i < 60 && !IsIconic(source); ++i) Pump(50);
         Pump(300);
         std::vector<Item> withWindow{{Kind::Launchpad, {}, "Launchpad", false}, {Kind::Pinned, "C:/Apps/a.exe", "A", false, 0}};

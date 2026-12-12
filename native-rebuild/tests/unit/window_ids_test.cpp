@@ -1,4 +1,4 @@
-// The names and message numbers Lume's windows and processes share must keep
+// The names and message numbers Nova's windows and processes share must keep
 // their values (older running processes and the installer rely on them) and
 // the cross-window messages must not collide.
 #include "platform/windows/lume_window_ids.h"

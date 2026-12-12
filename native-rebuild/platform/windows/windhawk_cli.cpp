@@ -65,7 +65,7 @@ std::string Drain(HANDLE read, HANDLE process, unsigned timeoutMs) {
 std::wstring WindhawkCliPath() {
     const std::wstring directory = ModuleDirectory();
     if (directory.empty()) return {};
-    return directory + L"\\windhawk\\windhawk-cli.exe";
+    return directory + L"\\engine\\windhawk-cli.exe";
 }
 
 std::string RunWindhawkCli(const std::string& arguments, unsigned timeoutMs) {
@@ -127,7 +127,7 @@ std::string PostJsonOverHttp(const std::wstring& url, const std::string& body,
     parts.dwUrlPathLength = 4096;
     if (!WinHttpCrackUrl(url.c_str(), 0, 0, &parts)) return {};
 
-    HINTERNET session = WinHttpOpen(L"Lume/1.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    HINTERNET session = WinHttpOpen(L"Nova/1.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session) return {};
     WinHttpSetTimeouts(session, static_cast<int>(timeoutMs), static_cast<int>(timeoutMs),
@@ -186,7 +186,7 @@ bool HttpGetToFile(const std::wstring& url, const std::wstring& path, unsigned t
     parts.dwUrlPathLength = 4096;
     if (!WinHttpCrackUrl(url.c_str(), 0, 0, &parts)) return false;
 
-    HINTERNET session = WinHttpOpen(L"Lume/1.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    HINTERNET session = WinHttpOpen(L"Nova/1.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session) return false;
     WinHttpSetTimeouts(session, static_cast<int>(timeoutMs), static_cast<int>(timeoutMs),

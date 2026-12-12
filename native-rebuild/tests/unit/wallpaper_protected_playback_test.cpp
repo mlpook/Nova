@@ -242,7 +242,7 @@ int main(int argc, char** argv) {
     Expect(!displays.empty(), "display geometry can be enumerated without desktop mutation");
     if (displays.empty()) return 1;
     const auto parent = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"STATIC",
-        L"Lume protected playback isolated verification", WS_POPUP, -30000, -30000, 640, 360,
+        L"Nova protected playback isolated verification", WS_POPUP, -30000, -30000, 640, 360,
         nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     Expect(parent != nullptr, "create owned off-screen parent rather than Explorer attachment");
     if (!parent) return 1;

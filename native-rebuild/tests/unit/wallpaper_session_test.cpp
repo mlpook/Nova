@@ -38,7 +38,7 @@ void DesktopCoverage(const fs::path&) {
         !WallpaperForegroundApplicationEligible(true,true,false,false,0)&&
         !WallpaperForegroundApplicationEligible(true,false,true,false,0)&&
         !WallpaperForegroundApplicationEligible(true,false,false,true,0),
-        "hidden windows, Lume and recognized shell overlays do not trigger foreground release");
+        "hidden windows, Nova and recognized shell overlays do not trigger foreground release");
     Expect(!WallpaperForegroundApplicationEligible(true,false,false,false,WS_EX_LAYERED|WS_EX_TRANSPARENT),
         "layered transparent foreground overlays do not trigger foreground release");
     Expect(WallpaperDisplayCovered(first,{{first,false},{desktop,true}}),"foreground fullscreen app pauses its own display");

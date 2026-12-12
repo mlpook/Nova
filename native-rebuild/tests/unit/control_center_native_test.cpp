@@ -185,7 +185,7 @@ int main(int argc,char** argv){
         Click(window,233,246);Wait([&]{return volume.load()==75;},"native volume slider keeps correct scaling");
         SendMessageW(window,WM_KEYDOWN,VK_RIGHT,0);Pump();Wait([&]{return volume.load()==76;},"focused slider supports keyboard adjustment");
         Click(window,36,246);Wait([&]{return muted.load();},"mute button uses worker state");
-        detailsAt(160);Check(opened.empty(),"Wi-Fi arrow stays in Lume");
+        detailsAt(160);Check(opened.empty(),"Wi-Fi arrow stays in Nova");
         Click(window,308,73);const auto password=Password();Check(password&&GetWindow(password,GW_OWNER)==window,"an unfamiliar secured network requests its password");
         SetWindowTextW(GetDlgItem(password,1),L"test-only-password");
         SendMessageW(password,WM_COMMAND,MAKEWPARAM(2,BN_CLICKED),0);

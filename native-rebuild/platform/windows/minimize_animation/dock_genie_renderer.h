@@ -3,7 +3,7 @@
 #include <memory>
 
 namespace lume::platform::windows::dock_genie {
-// Lives in Lume's animation host. Closing the source process does not tear
+// Lives in Nova's animation host. Closing the source process does not tear
 // down the submitted frame, and all windows on a host share one D3D device.
 class Renderer {
 public:

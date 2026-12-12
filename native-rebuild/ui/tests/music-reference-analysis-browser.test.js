@@ -76,7 +76,7 @@ test('native analysis crosses the real iframe bridge without React churn or stal
         window.fixture={lines:Array.from({length:8},(_,i)=>({startTime:i*6,endTime:i*6+6,
           fullText:['A melody through the night','The morning comes in quietly'][i%2],
           words:[],translation:''})),
-          current:{id:'analysis-fixture',source:'online:analysis-fixture',title:'Measured sound',artist:'Lume',album:'Reference',
+          current:{id:'analysis-fixture',source:'online:analysis-fixture',title:'Measured sound',artist:'Nova',album:'Reference',
             artwork:'assets/music/forest.webp'},
           currentTime:13,activeLineIndex:2,duration:48,playing:true,visible:true,
           analysis:{energy:0,bins:Array(32).fill(0)}};

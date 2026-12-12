@@ -53,7 +53,7 @@ bool Win32WindowBackend::Create(WindowId id, WindowRole, const PhysicalRect& bou
     HWND window = CreateWindowExW(
         extendedStyle,
         kWindowClassName,
-        L"Lume",
+        L"Nova",
         WS_POPUP,
         bounds.x,
         bounds.y,

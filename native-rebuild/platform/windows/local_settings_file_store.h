@@ -43,7 +43,7 @@ std::string GetWallpaperRootPath(const std::string& preferred);
 std::string GetWallpaperRootPathFor(const std::wstring& programFolder);
 // Same, but an explicitly chosen directory wins when it can be written.
 std::string GetWallpaperRootPathFor(const std::wstring& programFolder, const std::string& preferred);
-// %LOCALAPPDATA%\Lume by default, or <install>\Data beside the program when that
+// %LOCALAPPDATA%\Nova by default, or <install>\Data beside the program when that
 // chosen in Settings.
 std::string GetUserDataRootPath();
 // Stores a chosen data folder for the next launch (empty restores the default).

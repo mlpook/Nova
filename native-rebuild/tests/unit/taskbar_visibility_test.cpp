@@ -19,7 +19,7 @@ int main() {
         const Candidate covered{true, true, true, false, false, false, true, true, false};
         Check(CanRepair(covered, false, false), "visible secondary tray below desktop can recover after settling");
         Check(!CanRepair(covered, true, false), "system auto-hide retains control");
-        Check(!CanRepair(covered, false, true), "Lume fully-hidden and Dock auto-hide demand retain control");
+        Check(!CanRepair(covered, false, true), "Nova fully-hidden and Dock auto-hide demand retain control");
         auto c = covered; c.fullScreenAboveDesktop = true;
         Check(!CanRepair(c, false, false), "fullscreen app on secondary monitor prevents restoring its taskbar");
         c = covered; c.explorerTray = false;

@@ -101,7 +101,7 @@ std::string Protect(std::string_view input, const std::string& entropy, bool dec
     Blob output;
     Require(decrypt
         ? CryptUnprotectData(&source, nullptr, &extra, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output.value)
-        : CryptProtectData(&source, L"Lume music credentials", &extra, nullptr, nullptr,
+        : CryptProtectData(&source, L"Nova music credentials", &extra, nullptr, nullptr,
             CRYPTPROTECT_UI_FORBIDDEN, &output.value));
     Require(output.value.cbData && output.value.cbData <= Limit);
     return {reinterpret_cast<const char*>(output.value.pbData), output.value.cbData};

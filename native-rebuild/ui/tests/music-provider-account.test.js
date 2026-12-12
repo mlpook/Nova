@@ -450,13 +450,13 @@ test('provider updates leave stage, playback clock calls, controls and local que
   assert.equal(root.querySelector('[data-music-progress]'),range);
   assert.deepEqual(view.snapshot().queue,queueBefore);
   assert.equal(root.querySelector('script'),null);
-  assert.equal(view.snapshot().account.signedIn,false,'Lume account is separate');
+  assert.equal(view.snapshot().account.signedIn,false,'Nova account is separate');
   const name=root.querySelector('[data-music-provider-active-name]');
   assert.equal(name.textContent,'<script>fixture</script>');
   assert.equal(name.childElementCount,0,'nickname remains text, never parsed HTML');
   assert.equal(root.querySelector('[data-music-provider-active]').dataset.provider,'qq');
   view.update({...snapshot,account:{signedIn:true}},{syncClock:false});
-  assert.equal(root.querySelector('[data-music-progress]'),range,'Lume account projection does not rebuild music chrome');
+  assert.equal(root.querySelector('[data-music-progress]'),range,'Nova account projection does not rebuild music chrome');
   view.dispose();assert.equal(dom.window.document.querySelector('dialog'),null);
 });
 

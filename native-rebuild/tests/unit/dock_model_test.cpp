@@ -125,13 +125,13 @@ int main() {
     Check(PageItems(many, 0).size() == 21 && PageItems(many, 2).size() == 3 && PageItems(many, 2)[0].name == "42", "page slice");
     Check(PageItems(many, 9).size() == 3 && PageItems(many, -4).size() == 21, "out-of-range pages clamp");
 
-    // Dock: launchpad, Lume, pinned (running dot via resolved target), separator, other running programs.
+    // Dock: launchpad, Nova, pinned (running dot via resolved target), separator, other running programs.
     const std::vector<std::string> pinned{"C:\\Users\\a\\Desktop\\Chrome.lnk", "C:\\Apps\\music.exe"};
     const std::vector<std::string> targets{"C:\\Program Files\\Chrome\\chrome.exe", "C:\\Apps\\music.exe"};
     const auto dockItems = DockItems(pinned, targets,
         {{"c:\\program files\\chrome\\CHROME.EXE", "Chrome"}, {"C:\\Apps\\editor.exe", "Editor"}, {"C:\\Apps\\editor.exe", "Editor"}}, key);
-    Check(dockItems.size() == 7, "launchpad, Lume, 2 pinned, separator, 2 running");
-    Check(dockItems[0].kind == Kind::Launchpad && dockItems[1].kind == Kind::Lume, "fixed first two items");
+    Check(dockItems.size() == 7, "launchpad, Nova, 2 pinned, separator, 2 running");
+    Check(dockItems[0].kind == Kind::Launchpad && dockItems[1].kind == Kind::Nova, "fixed first two items");
     Check(dockItems[2].kind == Kind::Pinned && dockItems[2].running && dockItems[2].name == "Chrome", "shortcut target matches running program");
     Check(dockItems[3].kind == Kind::Pinned && !dockItems[3].running, "idle pinned program has no dot");
     Check(dockItems[4].kind == Kind::Separator && dockItems[5].kind == Kind::Running && dockItems[5].name == "Chrome" &&
@@ -165,12 +165,12 @@ int main() {
     }
     const auto movedLume = DockItems(pinned, targets, {}, key, true, 1);
     Check(movedLume.size() == 4 && movedLume[0].kind == Kind::Launchpad &&
-          movedLume[1].kind == Kind::Pinned && movedLume[2].kind == Kind::Lume &&
+          movedLume[1].kind == Kind::Pinned && movedLume[2].kind == Kind::Nova &&
           movedLume[1].orderIndex == 0 && movedLume[2].orderIndex == 1,
-          "Lume follows its saved insertion slot");
+          "Nova follows its saved insertion slot");
     Check(DockItems(pinned, targets, {}, key, false, 0).size() == 3 &&
           DockItems(pinned, targets, {}, key, false, 0)[1].kind == Kind::Pinned,
-          "Lume can be hidden without removing pinned items");
+          "Nova can be hidden without removing pinned items");
     {
         Preferences manager;
         manager.showStartMenu = false;
@@ -178,22 +178,22 @@ int main() {
         manager.lumeVisible = false;
         manager.pinned = pinned;
         manager.lumePosition = 1;
-        const std::string executable = "C:\\Lume\\Lume.exe";
+        const std::string executable = "C:\\Nova\\Lume.exe";
         const std::vector<RunningApp> other{{"C:\\Apps\\editor.exe", "Editor"}};
         const auto open = DockItemsFor(manager, targets, other, key, executable, true);
         Check(open.size() == 6 && open[3].kind == Kind::Separator && open[4].name == "Editor" &&
-              open[5].kind == Kind::Running && open[5].path == executable && open[5].name == "Lume" && open[5].running,
+              open[5].kind == Kind::Running && open[5].path == executable && open[5].name == "Nova" && open[5].running,
               "open manager appears after other running programs even when its pin is hidden");
         const auto closed = DockItemsFor(manager, targets, other, key, executable, false);
         Check(closed.size() == 5 && closed.back().name == "Editor", "closed manager leaves the running section");
         const auto quiet = DockItemsFor(manager, targets, {}, key, executable, false);
-        Check(quiet.size() == 3 && quiet.back().kind == Kind::Pinned, "resident widgets alone add no running Lume or separator");
+        Check(quiet.size() == 3 && quiet.back().kind == Kind::Pinned, "resident widgets alone add no running Nova or separator");
         manager.lumeVisible = true;
         const auto both = DockItemsFor(manager, targets, other, key, executable, true);
-        Check(both.size() == 7 && both[2].kind == Kind::Lume && both.back().kind == Kind::Running &&
-              MotionKey(both[2]) != MotionKey(both.back()), "fixed and running Lume have independent animation identities");
+        Check(both.size() == 7 && both[2].kind == Kind::Nova && both.back().kind == Kind::Running &&
+              MotionKey(both[2]) != MotionKey(both.back()), "fixed and running Nova have independent animation identities");
         auto duplicate = other;
-        duplicate.push_back({"c:\\lume\\LUME.EXE", "Lume"});
+        duplicate.push_back({"c:\\lume\\LUME.EXE", "Nova"});
         Check(DockItemsFor(manager, targets, duplicate, key, executable, true).size() == both.size(),
               "self entry is deduplicated by path key");
         Check(DockItemsFor(manager, targets, other, key, {}, true).size() == closed.size() + 1,
@@ -255,7 +255,7 @@ int main() {
         visibility.lumePosition = 1;
         const std::vector<std::string> resolved{targets[0], "C:\\Program Files (x86)\\WeGame\\wegame.exe", targets[1]};
         const std::string launcherUi = "C:\\Program Files (x86)\\WeGame\\x64\\wegameui.exe";
-        const std::string executable = "C:\\Lume\\Lume.exe";
+        const std::string executable = "C:\\Nova\\Lume.exe";
         const std::vector<RunningApp> active{{"c:\\program files\\chrome\\CHROME.EXE", "Chrome"},
             {launcherUi, "WeGame UI", false, 12}, {"C:\\Apps\\editor.exe", "Editor"},
             {"C:\\Apps\\editor.exe", "Editor duplicate"}, {targets[1], "Music", true}};
@@ -272,10 +272,10 @@ int main() {
         const auto savedPins = visibility.pinned;
         visibility.showRunning = false;
         const auto hidden = DockItemsFor(visibility, resolved, active, key, executable, true);
-        Check(hidden.size() == 5 && hidden[0].kind == Kind::Launchpad && hidden[2].kind == Kind::Lume &&
+        Check(hidden.size() == 5 && hidden[0].kind == Kind::Launchpad && hidden[2].kind == Kind::Nova &&
               std::none_of(hidden.begin(), hidden.end(), [](const auto& item) {
                   return item.kind == Kind::Running || item.kind == Kind::Separator;
-              }), "hiding running apps removes every running entry and its separator but keeps fixed Lume");
+              }), "hiding running apps removes every running entry and its separator but keeps fixed Nova");
         Check(hidden.size() == 5 && hidden[1].kind == Kind::Pinned && hidden[1].running &&
               hidden[1].target == resolved[0] && hidden[1].orderIndex == 0 &&
               hidden[3].kind == Kind::Pinned && hidden[3].running && hidden[3].target == resolved[1] &&
@@ -292,7 +292,7 @@ int main() {
         visibility.lumeVisible = false;
         const auto noLume = DockItemsFor(visibility, resolved, active, key, executable, true);
         Check(noLume.size() == 4 && std::none_of(noLume.begin(), noLume.end(), [](const auto& item) {
-                  return item.kind == Kind::Lume || item.kind == Kind::Running || item.kind == Kind::Separator;
+                  return item.kind == Kind::Nova || item.kind == Kind::Running || item.kind == Kind::Separator;
               }), "an open manager cannot recreate the hidden running section when its fixed icon is also hidden");
         visibility.lumeVisible = true;
         visibility.showRunning = true;
@@ -334,9 +334,9 @@ int main() {
           "pinning an already pinned path moves it");
     order.lumePosition = 2;
     Check(Unpin(order, "C:\\A\\2.exe", key) == Change::Changed && order.lumePosition == 1,
-          "removing a pinned item before Lume shifts its slot");
+          "removing a pinned item before Nova shifts its slot");
     Check(PinAt(order, "C:\\A\\5.exe", 1, key) == Change::Changed && order.lumePosition == 2,
-          "inserting before Lume shifts its slot");
+          "inserting before Nova shifts its slot");
     // Encoding round trip and strict decoding.
     prefs.enabled = true;
     prefs.frosted = true;
@@ -383,7 +383,7 @@ int main() {
     appearance.lumeVisible = false;
     appearance.lumePosition = 2;
     Check(Encode(appearance, text) && Decode(text, decoded, key) && !decoded.lumeVisible &&
-          decoded.lumePosition == 2, "Lume visibility and position survive save/reopen");
+          decoded.lumePosition == 2, "Nova visibility and position survive save/reopen");
         Check(Decode("{\"version\":1,\"enabled\":true,\"frosted\":false,\"pinned\":[],\"added\":[]}", decoded, key) &&
           decoded.position == 50 && decoded.positionMode == lume::dock::PositionCenter && decoded.positionOffset == 0 &&
           decoded.bottomOffset == 0 && decoded.iconSpacing == 10,
@@ -482,7 +482,7 @@ int main() {
               FindCollection(capacity, "full")->paths.empty(), "full collection preserves source Dock icon");
     }
     {
-        Item lume{Kind::Lume}, pinnedItem{Kind::Pinned}, runningItem{Kind::Running}, separator{Kind::Separator},
+        Item lume{Kind::Nova}, pinnedItem{Kind::Pinned}, runningItem{Kind::Running}, separator{Kind::Separator},
             launchpad{Kind::Launchpad}, collection{Kind::Collection}, windowItem{Kind::Window};
         Check(Movable(lume) && Movable(pinnedItem) && Movable(runningItem) && !Movable(separator) && !Movable(launchpad) &&
               !Movable(collection) && !Movable(windowItem), "movable kinds");

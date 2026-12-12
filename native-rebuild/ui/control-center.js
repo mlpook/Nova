@@ -1,4 +1,4 @@
-// Lume control center (control-center.html), opened from the Dock. The native
+// Nova control center (control-center.html), opened from the Dock. The native
 // window (platform/windows/control_center) runs every system call and sends
 // the state; the page only renders it and asks for changes.
 import {escapeHTML as h} from './dom.js';
@@ -291,7 +291,7 @@ webview?.addEventListener('message',event=>{
     keepRendering();
   }
 });
-// The page is transparent over Lume's glass; it turns opaque if the material is unavailable.
+// The page is transparent over Nova's glass; it turns opaque if the material is unavailable.
 function applyMaterial(name){
   const material=['liquid','frosted'].includes(name)?name:'solid';
   document.body.dataset.material=material;

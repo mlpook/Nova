@@ -8,7 +8,7 @@ import path from "node:path";
 
 const moduleUrl = new URL("../lume-modal.js", import.meta.url);
 
-test("Lume modal controller exposes quota and update dialogs without MessageBox", async () => {
+test("Nova modal controller exposes quota and update dialogs without MessageBox", async () => {
   assert.equal(existsSync(moduleUrl), true, "需要独立 lume-modal.js");
   const source = await import(moduleUrl);
   assert.equal(typeof source.createLumeModalController, "function");

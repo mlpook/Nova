@@ -18,10 +18,10 @@ int main() {
     ULONG_PTR token = 0;
     if (Gdiplus::GdiplusStartup(&token, &input, nullptr) != Gdiplus::Ok) return 2;
     {
-        Check(!ui_font::IsChinese(L"CPU 100% 12:30") && ui_font::IsChinese(L"日程 Lume 2026"), "text family classification");
-        const auto fallback = ui_font::Resolve(L"Lume deliberately missing font 96342");
+        Check(!ui_font::IsChinese(L"CPU 100% 12:30") && ui_font::IsChinese(L"日程 Nova 2026"), "text family classification");
+        const auto fallback = ui_font::Resolve(L"Nova deliberately missing font 96342");
         Check(ui_font::Available(fallback.c_str()), "missing family resolves to installed font");
-        const auto font = ui_font::GdiPlus(L"Lume deliberately missing font 96342", 14.f, Gdiplus::FontStyleBold);
+        const auto font = ui_font::GdiPlus(L"Nova deliberately missing font 96342", 14.f, Gdiplus::FontStyleBold);
         Check(font && font->GetLastStatus() == Gdiplus::Ok && font->GetSize() == 14.f && font->GetStyle() == Gdiplus::FontStyleBold,
               "missing GDI+ font retains size and bold through fallback");
         ComPtr<IDWriteFactory> factory;
@@ -31,7 +31,7 @@ int main() {
         for (const unsigned dpi : {96u, 144u, 192u}) {
             Check(canvas.Begin(600, 160, dpi), "canvas begins");
             float y = 0;
-            for (const auto* text : {L"Settings CPU 12345 100%", L"日历普通阅读文字", L"日程 Lume 2026年10月"}) {
+            for (const auto* text : {L"Settings CPU 12345 100%", L"日历普通阅读文字", L"日程 Nova 2026年10月"}) {
                 for (const auto weight : {WidgetTextWeight::Normal, WidgetTextWeight::Semibold}) {
                     ComPtr<IDWriteTextFormat> format;
                     ComPtr<IDWriteTextLayout> layout;

@@ -290,7 +290,7 @@ test('production Edge music effects entry: pixels, ownership, controls and wallp
             const {initialMusicState} = await import('./music.js');
             const {query, nav, lyrics, score, ...native} = initialMusicState();
             const {validHostMessage} = await import('./bridge.js');
-            const track = {id: 'effects-entry', title: 'Effects entry', artist: 'Lume', album: 'Fixture',
+            const track = {id: 'effects-entry', title: 'Effects entry', artist: 'Nova', album: 'Fixture',
               source: 'C:/fixture/effects-entry.wav', artwork: '', duration: 180};
             window.effectSnapshot = {...native, version: 1, type: 'music-state', session: 36, revision: 1,
               pageOpen: true, pageVisible: true, status: 'playing', playing: true, current: track, queue: [track],

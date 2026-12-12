@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-// Where things sit in Lume's Dock, published for the minimize animation hook
+// Where things sit in Nova's Dock, published for the minimize animation hook
 // running inside other (32- or 64-bit) processes: each window thumbnail by
 // its HWND, and each program icon by a hash of its executable path. Fixed-size
 // POD only; readers retry while the writer's sequence is odd.

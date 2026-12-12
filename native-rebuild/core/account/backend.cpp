@@ -16,7 +16,7 @@ std::string Text(const Json& j, const char* name, std::size_t cap, bool required
     for (auto c : Wide(text)) if (c < 32 || (c >= 127 && c <= 159)) throw Failure(Error::InvalidResponse);
     return text;
 }
-// Display-only profile fields: a value Lume cannot show is treated as absent,
+// Display-only profile fields: a value Nova cannot show is treated as absent,
 // never as a reason to refuse an otherwise valid sign-in.
 std::string ProfileText(const Json& j, const char* name, std::size_t cap) {
     try { return Text(j, name, cap, false); } catch (const Failure&) { return {}; }

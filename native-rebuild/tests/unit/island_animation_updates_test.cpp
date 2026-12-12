@@ -67,14 +67,14 @@ struct Inputs {
         view.media.playing = false;
         view.media.id = "paused-probe";
         view.media.title = L"Before the animation update";
-        view.media.artist = L"Lume";
+        view.media.artist = L"Nova";
         view.media.duration = 180;
         view.media.position = 45;
         view.time = L"10:08";
         view.date = L"Native animation state test";
         view.english = true;
         weather.enabled = weather.available = weather.hasRange = true;
-        weather.city = L"Lume";
+        weather.city = L"Nova";
         weather.condition = L"Cloudy";
         weather.code = 3;
         Change(1);

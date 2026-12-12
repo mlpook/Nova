@@ -37,7 +37,7 @@ StaticImageLoad LoadStaticImage(const std::wstring& localPath,
     const StaticImageSource* source, int width, int height, bool cover,
     const std::atomic<bool>* cancellation, StaticImage& output, std::string& error);
 void PaintStaticImage(HDC dc, const RECT& bounds, const StaticImage& image);
-// Writes the fitted bitmap as a JPEG (the still shown at sign-in before Lume starts).
+// Writes the fitted bitmap as a JPEG (the still shown at sign-in before Nova starts).
 bool SaveStaticImageJpeg(const StaticImage& image, const std::wstring& path);
 
 }  // namespace lume::platform::windows::wallpaper

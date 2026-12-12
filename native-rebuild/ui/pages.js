@@ -68,8 +68,8 @@ export function home(state, windhawkState) {
         <circle cx="24" cy="24" r="3.4" fill="#fff"/>
       </svg>
       <div class="HomeBrandText">
-        <h1 class="HomeShellTitle">${t("Aiden Lume","Aiden Lume")}</h1>
-        <p class="HomeShellText">${t("桌面美化 · Windhawk 模块 · 个性定制","Desktop styles · Windhawk mods · Made to fit")}</p>
+        <h1 class="HomeShellTitle">${t("Nova","Nova")}</h1>
+        <p class="HomeShellText">${t("桌面美化 · 美化模块 · 个性定制","Desktop styles · Beauty mods · Made to fit")}</p>
       </div>
     </div></div>${windhawkStore(windhawkState, {embedded: true})}${toolbar("home", windhawkState?.store?.query || "")}</div>`;
 }
@@ -98,12 +98,12 @@ export function syncMusicDesktopControls(root,state,action='music-toggle') {
   });
 }
 /*
- * Original Lume detail icons, copied without path changes from the historical
+ * Original Nova detail icons, copied without path changes from the historical
  * @fortawesome/free-solid-svg-icons 7.1.0 package (fa*.js).
  * Font Awesome Free by Fonticons, Inc. — SVG icons: CC BY 4.0.
  * https://fontawesome.com/license/free
  * https://creativecommons.org/licenses/by/4.0/
- * CSS presentation is adapted to the original Lume detail controls.
+ * CSS presentation is adapted to the original Nova detail controls.
  *
  * Settings2 / Plus: lucide-react 1.37.0, settings-2.mjs / plus.mjs, ISC License.
  * Copyright (c) 2026 Lucide Icons and Contributors.
@@ -310,7 +310,7 @@ function wallpaperDetailControls(state) {
   const engagement=selectedWallpaperEngagement(state,item);
   const liked=engagement?.status==="ready" && !engagement.error && engagement.liked;
   const likeTitle=engagement?.canLike ? liked?t("取消喜欢","Unlike"):t("喜欢","Like") :
-    state.wallpaperAccount.status!=="signed-in" ? t("登录 Lume 后可喜欢壁纸","Sign in to Lume to like wallpapers") :
+    state.wallpaperAccount.status!=="signed-in" ? t("登录 Nova 后可喜欢壁纸","Sign in to Nova to like wallpapers") :
     t("喜欢状态暂不可用","Like status is unavailable");
   const settingsOpen=state.wallpaperPanel==="settings";
   const applied=state.wallpaper.displays.some(display=>wallpaperDisplayApplied(display,item));

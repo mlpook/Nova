@@ -44,7 +44,7 @@ struct Fixture {
     bool runtime = true;
     int calls = 0;
     int failCall = 0;
-    Service service{file, startup, L"C:\\Program Files\\Lume\\LumeShell.exe", [&](bool enabled) {
+    Service service{file, startup, L"C:\\Program Files\\Nova\\LumeShell.exe", [&](bool enabled) {
         ++calls;
         runtime = enabled;
         return calls != failCall;
@@ -58,7 +58,7 @@ struct RuntimeFixture {
     int failCall = 0;
     bool failAll = false;
     bool unknownOnFailure = false;
-    Service service{file, startup, L"C:\\Lume\\LumeShell.exe", [&](bool enabled) {
+    Service service{file, startup, L"C:\\Nova\\LumeShell.exe", [&](bool enabled) {
         ++calls;
         if (failAll || calls == failCall) {
             if (unknownOnFailure) runtime.reset();
@@ -81,7 +81,7 @@ struct RuntimeFixture {
 };
 void VerifyFirstRunAutostart() {
     Fixture fresh;
-    const auto enabled = EnabledStartupEntry(*StartupCommand(L"C:\\Program Files\\Lume\\LumeShell.exe"));
+    const auto enabled = EnabledStartupEntry(*StartupCommand(L"C:\\Program Files\\Nova\\LumeShell.exe"));
     Check(fresh.service.Load() && fresh.startup.writes == 0 && fresh.file.writes == 0,
           "首次加载保持只读");
     Check(fresh.service.Restore() && SameStartupEntry(fresh.startup.value, enabled) &&
@@ -94,7 +94,7 @@ void VerifyFirstRunAutostart() {
     Check(fresh.service.SetAutostart(false) && !fresh.startup.value.exists &&
           !DecodePreferences(fresh.file.value.bytes).preferences.autostart,
           "关闭同时删除本实例启动项并持久化");
-    Service reopened(fresh.file, fresh.startup, L"C:\\Program Files\\Lume\\LumeShell.exe", [](bool) { return true; });
+    Service reopened(fresh.file, fresh.startup, L"C:\\Program Files\\Nova\\LumeShell.exe", [](bool) { return true; });
     const auto disabledWrites = fresh.startup.writes;
     Check(reopened.Restore() && !reopened.State().preferences.autostart &&
           fresh.startup.writes == disabledWrites, "已保存关闭在下一次启动仍保持关闭");
@@ -174,8 +174,8 @@ void VerifyAutostartInitializationFailures() {
     }
 }
 void VerifyLegacyStartupMigration() {
-    const auto legacy = EnabledStartupEntry(L"\"C:\\Program Files\\Lume\\lume.exe\" -tray-only");
-    const auto native = EnabledStartupEntry(*StartupCommand(L"C:\\Program Files\\Lume\\LumeShell.exe"));
+    const auto legacy = EnabledStartupEntry(L"\"C:\\Program Files\\Nova\\lume.exe\" -tray-only");
+    const auto native = EnabledStartupEntry(*StartupCommand(L"C:\\Program Files\\Nova\\LumeShell.exe"));
     Fixture fresh;
     fresh.startup.value = legacy;
     Check(fresh.service.Load() && fresh.service.State().preferences.autostart &&
@@ -246,7 +246,7 @@ void VerifyLegacyStartupMigration() {
     }
 }
 void VerifyConcurrentAutostartIntent() {
-    const auto legacy = EnabledStartupEntry(L"\"C:\\Program Files\\Lume\\lume.exe\" -tray-only");
+    const auto legacy = EnabledStartupEntry(L"\"C:\\Program Files\\Nova\\lume.exe\" -tray-only");
     const auto enabledPreferences = EncodePreferences({"zh-CN", true, true});
     const auto disabledPreferences = EncodePreferences({"en", false, false});
     Fixture beforeRestore;
@@ -281,7 +281,7 @@ void VerifyConcurrentAutostartIntent() {
 void VerifyConcurrentStartupRemoval() {
     Fixture removed;
     removed.file.value = {ReadStatus::Loaded, EncodePreferences({"zh-CN", true, true})};
-    removed.startup.value = EnabledStartupEntry(L"\"C:\\Program Files\\Lume\\lume.exe\" -tray-only");
+    removed.startup.value = EnabledStartupEntry(L"\"C:\\Program Files\\Nova\\lume.exe\" -tray-only");
     const auto disabled = EncodePreferences({"en", false, false});
     removed.startup.onWrite = [&] {
         if (removed.startup.writes == 1) {
@@ -297,7 +297,7 @@ void VerifyConcurrentStartupRemoval() {
 void VerifyConcurrentUnrelatedPreferences() {
     Fixture changed;
     changed.file.value = {ReadStatus::Loaded, EncodePreferences({"zh-CN", true, true})};
-    const auto legacy = EnabledStartupEntry(L"\"C:\\Program Files\\Lume\\lume.exe\" -tray-only");
+    const auto legacy = EnabledStartupEntry(L"\"C:\\Program Files\\Nova\\lume.exe\" -tray-only");
     changed.startup.value = legacy;
     const auto updated = EncodePreferences({"en", false, true});
     changed.startup.onWrite = [&] { changed.file.value = {ReadStatus::Loaded, updated}; };
@@ -308,9 +308,9 @@ void VerifyConcurrentUnrelatedPreferences() {
 void VerifyForeignStartupProtection() {
     for (const auto& entry : {StartupEntry{true, 7, {1, 2, 0, 255}},
                              EnabledStartupEntry(L"\"C:\\Other\\Other.exe\" --tray-only"),
-                             EnabledStartupEntry(L"\"C:\\Program Files\\Lume\\Other.exe\" -tray-only"),
-                             EnabledStartupEntry(L"\"C:\\Program Files\\Lume\\lume.exe\" --tray-only"),
-                             EnabledStartupEntry(L"\"C:\\Program Files\\Lume\\lume.exe\" -tray-only --other")}) {
+                             EnabledStartupEntry(L"\"C:\\Program Files\\Nova\\Other.exe\" -tray-only"),
+                             EnabledStartupEntry(L"\"C:\\Program Files\\Nova\\lume.exe\" --tray-only"),
+                             EnabledStartupEntry(L"\"C:\\Program Files\\Nova\\lume.exe\" -tray-only --other")}) {
         Fixture foreign;
         foreign.startup.value = entry;
         Check(foreign.service.Load() && !foreign.service.State().preferences.autostart,
@@ -412,8 +412,8 @@ int main(int argc, char** argv) {
     VerifyConcurrentStartupRemoval();
     VerifyConcurrentUnrelatedPreferences();
     VerifyPersistentRuntimeMismatch();
-    const auto command = StartupCommand(L"C:\\Program Files\\Lume\\LumeShell.exe");
-    Check(command && *command == L"\"C:\\Program Files\\Lume\\LumeShell.exe\" --tray-only", "quoted native tray command");
+    const auto command = StartupCommand(L"C:\\Program Files\\Nova\\LumeShell.exe");
+    Check(command && *command == L"\"C:\\Program Files\\Nova\\LumeShell.exe\" --tray-only", "quoted native tray command");
     Check(!StartupCommand(L"") && !StartupCommand(L"C:\\bad\".exe") && !StartupCommand(L"relative.exe"), "reject unsafe executable paths");
     Check(!StartupCommand(L"C:\\" + std::wstring(260, L'a') + L"\\LumeShell.exe"),
           "Run command lines longer than 260 characters cannot claim working autostart");
@@ -426,7 +426,7 @@ int main(int argc, char** argv) {
           "首次恢复应用均衡模式并完成默认自启事务");
     Check(f.service.SetLanguage("en"), "persist language");
     Check(f.service.SetBalancedMode(false) && !f.runtime, "persist balanced mode and apply runtime");
-    Service reloaded(f.file, f.startup, L"C:\\Program Files\\Lume\\LumeShell.exe", {});
+    Service reloaded(f.file, f.startup, L"C:\\Program Files\\Nova\\LumeShell.exe", {});
     Check(reloaded.Load() && reloaded.State().preferences.language == "en" &&
           !reloaded.State().preferences.balancedMode, "preferences round trip");
     Check(!f.service.SetLanguage("fr") && f.service.State().error == "language-invalid", "backend validates language enum");
@@ -513,7 +513,7 @@ int main(int argc, char** argv) {
     Cancellation cancellation;
     bool cancelledRuntime = true;
     int cancelledCalls = 0;
-    Service cancelledService(cancelledFile, cancelledStartup, L"C:\\Lume\\LumeShell.exe", [&](bool enabled) {
+    Service cancelledService(cancelledFile, cancelledStartup, L"C:\\Nova\\LumeShell.exe", [&](bool enabled) {
         cancelledRuntime = enabled;
         ++cancelledCalls;
         return true;

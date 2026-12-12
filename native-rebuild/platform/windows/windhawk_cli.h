@@ -3,8 +3,8 @@
 #include <string>
 
 namespace lume::platform::windows {
-// Absolute path of the windhawk-cli.exe that ships inside the Lume install
-// directory (D:\lume\windhawk\windhawk-cli.exe next to LumeShell.exe).
+// Absolute path of the windhawk-cli.exe that ships inside the Nova install
+// directory (D:\lume\engine\windhawk-cli.exe next to NovaShell.exe).
 std::wstring WindhawkCliPath();
 // Runs the CLI with a UTF-8 argument line and returns its captured stdout.
 // An empty string means: CLI missing, non-zero exit, or the timeout fired.

@@ -39,7 +39,7 @@ struct Installer final : IUpdateInstaller {
     }
     std::string Launch(const PreparedUpdate& prepared, const ManifestResult&, const std::wstring& directory) override {
         ++launches;
-        Check(prepared.path == L"C:\\Temp\\verified-fixture.exe" && directory == L"C:\\Lume",
+        Check(prepared.path == L"C:\\Temp\\verified-fixture.exe" && directory == L"C:\\Nova",
               "installer uses only the prepared file and the existing application directory");
         return failLaunch ? "update-install-cancelled" : "";
     }
@@ -57,7 +57,7 @@ void Pipeline(bool failedDownload, bool failedLaunch, bool cancel) {
     auto installer = std::make_shared<Installer>();
     installer->failDownload = failedDownload;installer->failLaunch = failedLaunch;installer->pause = cancel;
     ApplicationSettingsOptions options;options.verification = true;
-    options.testPorts = {std::make_shared<File>(),std::make_shared<Startup>(),std::make_shared<Transport>(),L"C:\\Lume\\LumeShell.exe",installer};
+    options.testPorts = {std::make_shared<File>(),std::make_shared<Startup>(),std::make_shared<Transport>(),L"C:\\Nova\\LumeShell.exe",installer};
     bool sawProgress = false;
     ApplicationSettingsSession session(nullptr, options, [&](const std::wstring& text) {
         const auto json = nlohmann::json::parse(text);
@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
         std::filesystem::remove(path);std::filesystem::remove(root);
         auto inert = windows::CreateApplicationUpdateInstaller(true);Cancellation cancellation;
         Check(inert->Download(release, cancellation, {}).error == "update-verification" &&
-              inert->Launch({L"C:\\unknown.exe",{}}, release,L"C:\\Lume") == "update-verification", "verification adapter never downloads or runs software");
+              inert->Launch({L"C:\\unknown.exe",{}}, release,L"C:\\Nova") == "update-verification", "verification adapter never downloads or runs software");
         Pipeline(false,false,false);Pipeline(true,false,false);Pipeline(false,true,false);Pipeline(false,false,true);
         if (argc > 1 && std::string(argv[1]) == "--live") {
             auto live = release;

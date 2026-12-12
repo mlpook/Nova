@@ -266,11 +266,11 @@ function statusText(account) {
       return `${labels[account.provider]}要求稍后再试：请等几分钟后再刷新二维码`;
     if (/^network-(?:dns-failed|ipv6-failed|ipv4-failed|timeout|proxy)$/.test(account.error))
       return {
-        'network-dns-failed':'无法解析音乐平台服务器地址：请检查网络或把 DNS 换成 223.5.5.5 / 119.29.29.29 后重启 Lume 再扫码',
-        'network-ipv6-failed':'IPv6 连接失败、IPv4 正常：请在系统网络设置里关闭 IPv6（或 netsh interface teredo set state disabled）后重启 Lume 再扫码',
-        'network-ipv4-failed':'到音乐平台的连接失败：请换一个网络（例如手机热点）、关闭代理或加速器后重启 Lume 再扫码',
-        'network-timeout':'连接音乐平台超时：请检查网络或关闭代理后重启 Lume 再扫码',
-        'network-proxy':'检测到代理或加速器（系统代理 / TUN 模式）接管了登录请求：请让音乐平台域名直连或暂时关闭代理后重启 Lume 再扫码',
+        'network-dns-failed':'无法解析音乐平台服务器地址：请检查网络或把 DNS 换成 223.5.5.5 / 119.29.29.29 后重启 Nova 再扫码',
+        'network-ipv6-failed':'IPv6 连接失败、IPv4 正常：请在系统网络设置里关闭 IPv6（或 netsh interface teredo set state disabled）后重启 Nova 再扫码',
+        'network-ipv4-failed':'到音乐平台的连接失败：请换一个网络（例如手机热点）、关闭代理或加速器后重启 Nova 再扫码',
+        'network-timeout':'连接音乐平台超时：请检查网络或关闭代理后重启 Nova 再扫码',
+        'network-proxy':'检测到代理或加速器（系统代理 / TUN 模式）接管了登录请求：请让音乐平台域名直连或暂时关闭代理后重启 Nova 再扫码',
       }[account.error];
     if (/^qq-credential-http-[0-9]{3}$/.test(account.error))
       return `QQ 音乐凭证请求失败（HTTP ${account.error.slice(19)}）`;

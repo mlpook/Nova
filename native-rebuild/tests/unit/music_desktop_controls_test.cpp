@@ -22,7 +22,7 @@ MusicSnapshot Sample() {
     snapshot.session = 42; snapshot.revision = 1; snapshot.status = PlaybackStatus::Playing;
     snapshot.playing = true;
     lume::music::Track track;
-    track.id = "native-track"; track.title = "Lume Music - \xe4\xb8\xad\xe6\x96\x87\xe6\xb5\x8b\xe8\xaf\x95";
+    track.id = "native-track"; track.title = "Nova Music - \xe4\xb8\xad\xe6\x96\x87\xe6\xb5\x8b\xe8\xaf\x95";
     track.artist = "Artist"; track.album = "Album"; track.duration = 180;
     track.source = "must-not-open.wav";
     snapshot.current = track; snapshot.queue.push_back(track); snapshot.position = 25;

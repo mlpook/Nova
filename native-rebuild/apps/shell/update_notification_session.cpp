@@ -47,7 +47,7 @@ std::wstring Detail(const Notice& notice, bool english) {
         return english ? L"A newer native version is listed on the official website. Direct installation is not enabled in this build. You can visit the official website for details. Nothing has been downloaded."
             : L"\u5b98\u7f51\u5df2\u6709\u66f4\u9ad8\u539f\u751f\u7248\u672c\uff0c\u5f53\u524d\u6784\u5efa\u5c1a\u672a\u5f00\u653e\u76f4\u63a5\u5b89\u88c5\u3002\u53ef\u4e3b\u52a8\u8bbf\u95ee\u5b98\u7f51\u4e86\u89e3\u8be6\u60c5\uff1b\u672a\u4e0b\u8f7d\u4efb\u4f55\u5b89\u88c5\u5305\u3002";
     case NoticeKind::Available:
-        return english ? L"A new version is available. Download and install it directly in Lume." : L"新版本已发布，可以直接在 Lume 中下载并安装。";
+        return english ? L"A new version is available. Download and install it directly in Lume." : L"新版本已发布，可以直接在 Nova 中下载并安装。";
     case NoticeKind::Error:
         if (notice.error == "update-offline" || notice.error == "update-timeout")
             return english ? L"Could not reach the official update service. Check your connection and try again."

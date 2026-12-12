@@ -37,7 +37,7 @@ class Controller final {
 public:
     Controller(RecordStore&, std::string path, ITaskbarPort&);
     bool Apply(Preferences);
-    // Another Lume surface may require the taskbar to stay
+    // Another Nova surface may require the taskbar to stay
     // hidden. The demand is not persisted; the journal still restores the
     // user's original auto-hide state once neither owner needs it.
     void SetAutoHideDemand(bool value) { autoHideDemand_ = value; }

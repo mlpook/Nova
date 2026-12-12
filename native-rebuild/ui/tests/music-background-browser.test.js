@@ -55,7 +55,7 @@ test('production music background confirms native selection, retains failed medi
       await page.evaluate(async()=>{
         const {initialMusicState}=await import('./music.js'),{query,nav,lyrics,score,...native}=initialMusicState();
         const {validHostMessage}=await import('./bridge.js');
-        const track={id:'bg-fixture',title:'Background fixture',artist:'Lume',album:'',artwork:'',source:'C:/fixture.wav',duration:60};
+        const track={id:'bg-fixture',title:'Background fixture',artist:'Nova',album:'',artwork:'',source:'C:/fixture.wav',duration:60};
         window.musicSnapshot={...native,version:1,type:'music-state',session:1,revision:1,pageOpen:true,pageVisible:true,
           status:'paused',current:track,queue:[track],timeline:{position:3,duration:60},
           capabilities:{canToggle:true,canSeek:true,canNext:true,canPrevious:true}};

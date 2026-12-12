@@ -154,7 +154,7 @@ test('Lumiere original runtime draws lyrics, seeks, hides, resumes and releases'
     await page.evaluate(async()=>{
       const {mountMusicVisualizer}=await import('/music-visualizer.js');
       const {DEFAULT_MUSIC_PREFERENCES}=await import('/music-preference-values.js');
-      window.fixture={current:{id:'lumiere-fixture',title:'绘光测试',artist:'Lume'},
+      window.fixture={current:{id:'lumiere-fixture',title:'绘光测试',artist:'Nova'},
         currentTime:14,duration:90,playing:false,visible:true,
         preferences:{...DEFAULT_MUSIC_PREFERENCES,mode:'lumiere'},
         lines:Array.from({length:12},(_,i)=>({startTime:i*6,endTime:i*6+5,
@@ -164,7 +164,7 @@ test('Lumiere original runtime draws lyrics, seeks, hides, resumes and releases'
     });
     await page.waitForFunction(()=>document.querySelector('[data-lumiere-state="ready"] canvas, [data-lumiere-state="error"]'));
     assert.deepEqual(errors,[],'Lumiere must initialize under the production CSP');
-    // Lume shows no upcoming-line strip; translations remain (checked below).
+    // Nova shows no upcoming-line strip; translations remain (checked below).
     assert.equal(await page.locator('[data-lumiere-subtitle="upcoming"]').count(),0);
     for(const viewport of [{width:1840,height:1035},{width:1000,height:650},{width:1840,height:1035},{width:1280,height:800}]){
       await page.setViewportSize(viewport);await page.waitForTimeout(400);
@@ -440,7 +440,7 @@ test('production nine renderer boundaries capture real scenes; volatile 3D requi
         Object.assign(document.getElementById('bar').style,{top:'300px',bottom:'auto',height:'160px'});
         window.fixture={lines:Array.from({length:12},(_,i)=>({startTime:i*6,endTime:i*6+6,
           fullText:'A melody through the night',translation:'',words:[]})),
-          current:{id:'material-fixture',title:'Material',artist:'Lume',album:'',artwork:'assets/music/forest.webp'},
+          current:{id:'material-fixture',title:'Material',artist:'Nova',album:'',artwork:'assets/music/forest.webp'},
           currentTime:25,activeLineIndex:4,duration:72,playing:false,visible:true};
         const host=document.getElementById('stage');
         if(mode==='3d')window.visualizer=(await import('/music-visualizers/three-d.js')).mountThreeD(host,fixture);
@@ -577,7 +577,7 @@ test('production mountMusicView lazily mounts glass, retains footer, captures re
         };
         window.cancelAnimationFrame=id=>{pendingFrames.delete(id);cancel(id);};
         window.preferences={preferences:{...DEFAULT_MUSIC_PREFERENCES,mode:'3d'},loaded:true,pending:false};
-        const track={id:'material-production',title:'Material verification',artist:'Lume',
+        const track={id:'material-production',title:'Material verification',artist:'Nova',
           album:'Local fixture',source:'fixture-only',artwork:'',duration:240};
         window.productionState={...initialMusicState(),session:7,pageOpen:true,pageVisible:true,
           current:track,queue:[track],timeline:{position:25,duration:240},status:'paused',playing:false,
@@ -686,7 +686,7 @@ test('immersive reveal keeps prepared liquid glass and quality menu stays above 
         const {mountMusicView}=await import('/music-view.js');
         const {initialMusicState}=await import('/music.js');
         const {DEFAULT_MUSIC_PREFERENCES}=await import('/music-preference-values.js');
-        const track={id:'qq:quality-fixture',title:'Quality fixture',artist:'Lume',album:'Fixture',
+        const track={id:'qq:quality-fixture',title:'Quality fixture',artist:'Nova',album:'Fixture',
           source:'fixture-only',artwork:'',duration:90};
         const state={...initialMusicState(),session:7,pageOpen:true,pageVisible:true,current:track,
           queue:[track],timeline:{position:9,duration:90},status:'paused',

@@ -139,7 +139,7 @@ UI 侧统一用 `whBaseId()` 去掉前缀再做匹配，否则「已安装」标
 
 ## 6. 服务守护
 
-注入引擎是 SYSTEM 服务，路径形如 `"<程序目录>\windhawk\windhawk.exe" -service`。
+注入引擎是 SYSTEM 服务，路径形如 `"<程序目录>\engine\windhawk.exe" -service`。
 
 - **应用内**：每次进入模块页面查一次 `serviceState`，服务没跑就在顶部显示橙色告警条，
   明确告诉用户「模块现在全部不生效」。

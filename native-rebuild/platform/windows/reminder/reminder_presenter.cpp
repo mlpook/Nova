@@ -197,7 +197,7 @@ struct ReminderPresenter::Impl : std::enable_shared_from_this<Impl> {
             bellPath.AddBezier(bx,by-6,bx+6,by-6,bx+4,by+1,bx+6,by+4);
             bellPath.AddLine(bx+6,by+4,bx-6,by+4);
             graphics.DrawPath(&bell,&bellPath); graphics.DrawArc(&bell,bx-2,by+4,4.f,4.f,0.f,180.f);
-            text(L"Lume · 日程提醒",{x+32,top,width-2*x-68,28},255);
+            text(L"Nova · 日程提醒",{x+32,top,width-2*x-68,28},255);
             entry.close = {width-x-28,top,28,28};
             if (entry.hover==1 || entry.pressed==1) Round(graphics,entry.close,6,Color(fg,entry.pressed==1?38:20));
             Gdiplus::Pen cross(color,1.5f);
@@ -296,7 +296,7 @@ bool ReminderPresenter::Show(const ReminderNotice& notice, const ReminderAppeara
         [&](const auto& entry){return Same(entry->notice,notice);})) return false;
     const auto entry=std::make_shared<Impl::Entry>(); entry->owner=self; entry->notice=notice;
     const auto g=self->Bounds(); entry->dpi=g.dpi;
-    if (!CreateWindowExW(WS_EX_LAYERED|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,kClass,L"Lume 日程提醒",WS_POPUP,
+    if (!CreateWindowExW(WS_EX_LAYERED|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,kClass,L"Nova 日程提醒",WS_POPUP,
         g.area.right-g.margin-g.width,g.area.bottom-g.margin-g.height,g.width,g.height,nullptr,nullptr,self->instance,entry.get())) return false;
     self->entries.push_back(entry);
     window_layer::Register(entry->window,window_layer::Kind::Popup);

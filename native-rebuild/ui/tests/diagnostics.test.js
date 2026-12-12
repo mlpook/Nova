@@ -193,7 +193,7 @@ test("诊断报告合并原生快照且不泄漏未白名单字段", () => {
 test("用户描述和环境字段在导出时移除凭据、URL 与本机路径", () => {
   const report=buildDiagnosticReport({
     note:{summary:"Authorization: Bearer abcdefghijkl https://private.invalid/C:/Users/admin/file.log C:\\Users\\admin\\secret.txt"},
-    userAgent:"Lume token=private-value",platform:"Win32",
+    userAgent:"Nova token=private-value",platform:"Win32",
   });
   const exported=diagnosticReportText(report);
   assert.doesNotMatch(exported,/abcdefghijkl|private\.invalid|Users\\admin|private-value/i);

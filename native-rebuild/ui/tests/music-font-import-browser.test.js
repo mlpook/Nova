@@ -124,7 +124,7 @@ test('production app imports native font assets, hands off leases and restores c
         const {initialMusicState}=await import('./music.js');
         const {query,nav,lyrics,score,...native}=initialMusicState();
         const {validHostMessage}=await import('./bridge.js');
-        const track={id:'font-import',title:'Font import fixture',artist:'Lume',album:'Test',
+        const track={id:'font-import',title:'Font import fixture',artist:'Nova',album:'Test',
           source:'C:/fixture/font-import.mp3',artwork:'',duration:60};
         harness.receive({version:1,type:'navigate',page:'music'});
         const snapshot={...native,version:1,type:'music-state',session:19,revision:1,pageOpen:true,

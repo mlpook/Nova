@@ -198,7 +198,7 @@ struct WallpaperSession::Impl {
     std::set<std::uint64_t> pendingGpuRefresh;
     std::set<std::uint64_t> parked;
     std::uint64_t observedResumeGeneration=0;
-    // Right after sign-in Lume can start before Explorer has a desktop to
+    // Right after sign-in Nova can start before Explorer has a desktop to
     // attach to. Until this tick that case is retried every DesktopRetryMs and
     // does not count as one of the three retries for a failing player.
     ULONGLONG desktopWaitUntil=0;
@@ -1078,11 +1078,11 @@ struct WallpaperSession::Impl {
         Heartbeat();
         ReleaseMedia();if(changed)Publish();
     }
-    // Windows shows its own desktop wallpaper from sign-in until Lume starts.
-    // Make that a still of the Lume wallpaper (a video's first frame), so the
+    // Windows shows its own desktop wallpaper from sign-in until Nova starts.
+    // Make that a still of the Nova wallpaper (a video's first frame), so the
     // desktop looks right at once and the live wallpaper simply takes over.
     // frames.json keeps which still each display has and the user's own
-    // wallpaper, put back when the Lume wallpaper is removed.
+    // wallpaper, put back when the Nova wallpaper is removed.
     fs::path FramesDirectory()const{return fs::u8path(options.root)/"frames";}
     Json& Frames(){
         if(!framesLoaded){
@@ -1120,7 +1120,7 @@ struct WallpaperSession::Impl {
         if(!entry.contains("original")){
             const auto original=net::SystemWallpaper(display->bounds);
             const auto path=original?Utf8(*original):std::string{};
-            // Never remember one of Lume's own stills as the user's wallpaper.
+            // Never remember one of Nova's own stills as the user's wallpaper.
             entry["original"]=path.find(FramesDirectory().u8string())==0?std::string{}:path;
         }
         if(!net::SetSystemWallpaper(display->bounds,image.wstring(),pref.cover)){

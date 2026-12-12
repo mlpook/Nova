@@ -358,7 +358,7 @@ export function musicDesktopPage(controls={pending:true},tab='settings') {
     <button id="music-desktop-enabled" type="button" role="switch" aria-label="音乐" aria-checked="${!!controls.enabled}"
       class="switch${controls.enabled?' checked':''}" data-music-action="desktop-enabled" ${controls.pending?'disabled':''}><span></span></button></div>`;
   return `<section class="MusicDesktopSettings" data-music-root data-screen="desktop">${settingsFrame({
-    title:'音乐',description:'在桌面显示 Lume 音乐的歌曲和进度，并控制播放、暂停与切歌。',
+    title:'音乐',description:'在桌面显示 Nova 音乐的歌曲和进度，并控制播放、暂停与切歌。',
     tab,body:tab==='settings'?body:'<div class="settings-details"><h3>音乐</h3><p>桌面音乐组件</p></div>',
     status,error:!!controls.error,scope:'music-desktop',
   })}</section>`;

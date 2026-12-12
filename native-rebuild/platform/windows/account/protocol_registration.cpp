@@ -59,7 +59,7 @@ bool EnsureLoginProtocol(ILoginProtocolRegistry& registry, std::wstring_view exe
     if (!ValidExecutable(executable)) return false;
     try {
         const auto command = L"\"" + std::wstring(executable) + L"\" --login-callback \"%1\"";
-        if (!registry.Write(Root, L"", L"URL:Lume Login Protocol") ||
+        if (!registry.Write(Root, L"", L"URL:Nova Login Protocol") ||
             !registry.Write(Root, L"URL Protocol", L"") ||
             !registry.Write(Shell, L"", L"open") ||
             !registry.Write(Command, L"", command) ||
