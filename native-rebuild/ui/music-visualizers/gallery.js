@@ -304,7 +304,7 @@ export function mountGallery(host,initialState) {
       for(const row of [...rows.values()])removeRow(row);
       initialized=false;
     }
-    const titleText=state.current?.title||'Lume',artistText=state.current?.artist||'';
+    const titleText=state.current?.title||'Nova',artistText=state.current?.artist||'';
     if(title.textContent!==titleText)title.textContent=titleText;
     if(artist.textContent!==artistText)artist.textContent=artistText;
     artist.hidden=!artistText;

@@ -25,7 +25,7 @@ Lume 本身是桌面美化应用（壁纸、任务栏、Dock、灵动岛等）�
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│ LumeShell.exe (C++ / Win32)                             │
+│ Nova.exe (C++ / Win32)                                  │
 │   ├─ WebView2  ──>  ui/  (原生 ES modules, 无打包)       │
 │   └─ applicationHandler  <── postMessage 命令 (JSON)     │
 │         │                                                │
@@ -172,9 +172,11 @@ UI 侧统一用 `whBaseId()` 去掉前缀再做匹配，否则「已安装」标
 每次启动服务都会弹一个 `Windhawk error: 指定的服务未安装`（`0x80070424`）的模态框。
 对外露出的显示名才改成 `Nova Engine`（`DisplayName`），SCM 键名保持 `Windhawk`。
 
-主程序因此必须提权：`/MANIFESTUAC:level='requireAdministrator'`（见
-`cmake/LayerApps.cmake`）。非提权进程既起不了服务，也写不了 `Portable=0` 之后
-落到 HKLM 的应用设置。
+**主程序不要提权。** 起停服务看着像管理员动作，但 Windows 给服务的默认 DACL 本来就
+允许交互用户 `SERVICE_START` / `SERVICE_STOP`，非提权进程实测可以正常起停；而一旦
+给 exe 加上 `requireAdministrator`，WebView2 的浏览器进程在高完整性级别下起不来，
+页面会一路走到 `navigation-failed`（加 `--no-sandbox` 也没用）。所以主程序保持
+`asInvoker`，`portable-setup.ps1` 里也不要给 exe 加提权清单。
 
 - **应用内**：每次进入模块页面查一次 `serviceState`，服务没跑就在顶部显示橙色告警条，
   明确告诉用户「模块现在全部不生效」。
@@ -183,6 +185,65 @@ UI 侧统一用 `whBaseId()` 去掉前缀再做匹配，否则「已安装」标
 配置服务路径时注意：`sc.exe config` 和 `Set-CimInstance` 都会把路径两侧的引号吞掉，
 路径含空格时服务就起不来。可靠做法是直接写注册表
 `HKLM\SYSTEM\CurrentControlSet\Services\Windhawk` 的 `ImagePath`。
+
+**不要注入 Nova 自己。** 引擎默认会向每个新进程注入 `windhawk.dll`，模块的设计前提是
+跑在目标程序里；一旦注入 shell 进程，会在启动阶段直接访问空指针，日志一行都留不下。
+排除分两层：
+
+1. **引擎全局表 `engine.exclude`**（`HKLM\SOFTWARE\NovaEngine\Engine\Settings\Exclude`）：
+   对所有模块生效，包括以后新装的。`EnsureGlobalEngineExclusion()` 在服务启动后经 CLI
+   把 `Nova.exe`、旧名 `LumeShell.exe` 和 `msedgewebview2.exe` 补进去 —— 主程序在标准
+   UAC 下写不了 HKLM，必须走 SYSTEM 服务这条路；WebView2 也要排除，否则 `Include=*`
+   的模块仍可能注入浏览器进程。这条是真正兜底的那层。
+2. **逐模块 `ExcludeCustom`**：`EnsureShellExcludedFromInjection()` 在服务启动前尝试把
+   `Nova.exe` / `LumeShell.exe` 追加进每个模块的管道分隔排除表，返回值是**本轮真正改动
+   的模块数**。所以日志 `injection excluded for 0 mods` 有两种含义，要分开看：
+   - 主程序以提权身份运行（本机 UAC 关闭，实测 `elevated:true`、完整性 12288），能写
+     HKLM，此时 0 表示 99 个模块的 `ExcludeCustom` 早已含这两个名字，本轮没新增 ——
+     **排除是生效的，属正常**。
+   - 主程序在标准 UAC 机器上以 asInvoker 中完整性运行，`HKLM\...\Mods` 只给
+     Administrators/SYSTEM 写权限，`IsWritable()` 直接 false、函数在枚举前就返回 0 ——
+     此时 0 表示**一个字都没写进去**，新装的模块不会自动补排除。
+   第二种才是隐患，用下面的全局表兜底（它对两种身份都成立）。
+
+`ModsRegistryPath()` 从 `engine\windhawk.ini` 的 `[Storage] RegistryKey` 读取注册表根
+（值形如 `HKLM\SOFTWARE\NovaEngine`，前缀会被剥掉），读不到才退回
+`SOFTWARE\NovaEngine\Engine\Mods`。旧实现误读主程序目录下的 `windhawk.ini`（实际不存在），
+且没剥 `HKLM\`，等于永远走默认值。
+
+**关窗口要清工具进程。** `-tool-mod` 拉起的 `windhawk.exe` / `windhawk-mod.exe` 是独立
+长驻进程，不属于 Windows 服务；只停服务它们会继续活着。`StopEngineProcesses()` 在
+启动前和停服后各扫一次，只结束 `<程序目录>\engine\` 下**属于本引擎**的两类进程：
+`windhawk-mod.exe`，以及命令行带 `-tool-mod` 的 `windhawk.exe`（命令行用
+`NtQueryInformationProcess(ProcessCommandLineInformation)` 读，注意该信息类要求
+`ProcessInformationLength` 传缓冲区字节数而非结构体大小）。
+
+不误杀：
+- 服务宿主 `windhawk.exe -service` 交给 SCM 优雅停止（`ControlService(STOP)`），**不**强杀 ——
+  服务配了崩溃自动重启，强杀会触发它再拉起一个宿主，反而更糟；
+- 用户手动拉起的 UI（无参 `windhawk.exe`、`windhawk-ui.exe`）不动；
+- 别的 Windhawk 安装（如 `C:\Program Files\Windhawk`）因路径不在本引擎目录而不碰。
+
+限制（无法完全区分时）：命令行读不到时对 `windhawk.exe` 一律不动（宁可留给下次，
+也不误杀 UI），因此极少数受保护进程的 `-tool-mod` 可能残留；服务若对 STOP 卡死、
+20 秒内没停，看门狗不会强杀（同上，避免触发自动重启），这条会留在日志里。
+
+**崩溃时要靠看门狗收尾。** 上面那套停服 + 扫进程只在 `RunDesktopApplication`
+正常返回时执行；主程序一旦崩溃（实测 `Nova.exe` 在 ntdll 里 `0xC0000005`，崩溃转储
+落在 `%LOCALAPPDATA%\CrashDumps`），收尾代码整段跳过，服务会带着 `windhawk.exe` /
+`windhawk-mod.exe` 继续在后台跑。所以安装崩溃处理器后立刻 `StartEngineWatchdog()`，用同一个
+可执行文件拉起一个分离的看门狗（`Nova.exe --engine-watchdog <pid>`，无窗口），连启动期和
+停服期的崩溃也能覆盖。看门狗只做一件
+事：`WaitForSingleObject` 父进程句柄，父进程无论正常退出还是崩溃都会 signaled，它随后
+`SetWindhawkEngineRunning(false)` + `StopEngineProcesses()` 再退出。复用本 exe，不需要
+新二进制或改部署清单；`RunDesktopApplication` 最前面识别这个参数，命中就直接走看门狗
+逻辑并返回，不创建单例、不建窗口。
+
+**官方提示窗不属于 Nova。** 内核的「模组任务使用中」窗口只是提供「打开 Windhawk」
+按钮，Nova 已有自己的模块页面，所以启动后由后台线程关闭；`explorer-treeitem-tweaker`
+的「建议重启 Explorer」弹窗也按 Cancel 处理。工具窗口标题里的 ` - Windhawk` 和错误框
+标题由 `tools/windhawk/brand_engine.py` 做定宽替换，服务名、注册表路径、协议字符串
+一律不动。
 
 升级 Windhawk 内核后，`windhawk.ini` 和 `engine.ini` 可能被安装器重写回默认值，
 `portable-setup.ps1` 就是用来在做完迁移或升级后重新校准这两份配置的。
@@ -201,8 +262,9 @@ v1.0+ 支持的设置项，进程照常运行，只是不创建图标。因为 `
 
 ## 8. 许可
 
-Windhawk 本体是 **GPL-3.0**。本仓库内嵌的是未修改的官方二进制，通过命令行调用，
-不链接其代码；Lume 自身的改动按 AGPL-3.0 发布。
+Windhawk 本体是 **GPL-3.0**。本仓库内嵌的是官方二进制，`brand_engine.py` 会替换工具窗口、错误框、
+模块标题和语言包中的可见品牌字符串；服务名、注册表路径、模块 ID、URL 与协议保持不变。
+这些二进制通过命令行调用，不链接其代码。Nova 自身的改动按 AGPL-3.0 发布。
 
 分发时请保留 `licenses/` 下的全部许可原文，并在你的 README 中说明
 Windhawk 的来源与版本。

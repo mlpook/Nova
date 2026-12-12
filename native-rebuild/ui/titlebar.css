@@ -27,6 +27,33 @@
   inset: 0;
   pointer-events: auto;
 }
+/* 标题栏左侧的品牌块：窗口没有系统标题栏，名字和图标只能自己画。
+   pointer-events 保持 none，整条区域仍然是拖动区。 */
+[data-lume-shared-titlebar] .lume-titlebar__brand {
+  position: absolute;
+  left: 14px;
+  top: 0;
+  height: 35px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 1;
+  pointer-events: none;
+  -webkit-app-region: drag;
+}
+[data-lume-shared-titlebar] .lume-titlebar__brandmark {
+  width: 18px;
+  height: 18px;
+  display: block;
+  border-radius: 5px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+[data-lume-shared-titlebar] .lume-titlebar__brandname {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: rgba(255, 255, 255, 0.78);
+}
 [data-lume-shared-titlebar] .lume-titlebar__controls {
   position: absolute;
   inset: 0 0 0 auto;

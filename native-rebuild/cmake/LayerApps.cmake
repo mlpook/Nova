@@ -5,16 +5,20 @@
 add_executable(LumeLauncher WIN32 apps/launcher/main.cpp platform/windows/lume_app.rc)
 
 add_executable(LumeShell WIN32 apps/shell/main.cpp platform/windows/lume_app.rc)
-# Nova 自己拉起并停止内核注入服务（NovaEngine），这两个动作都要管理员权限。
-# 主程序直接以管理员身份启动，省掉运行中再弹一次 UAC。
-if(MSVC)
-  target_link_options(LumeShell PRIVATE "/MANIFESTUAC:level='requireAdministrator' uiAccess='false'")
-endif()
+# 目标名留在 LumeShell 是为了不牵动上百处测试与脚本引用；落盘文件名是 Nova.exe，
+# 任务管理器、文件属性、快捷方式里看到的都是 Nova。
+set_target_properties(LumeShell PROPERTIES OUTPUT_NAME "Nova")
+# 主程序保持 asInvoker：Windows 给服务的默认 DACL 已经允许交互用户起停服务，
+# 而提权会让 WebView2 的浏览器进程直接起不来（页面停在 navigation-failed）。
+# 详见 docs/WINDHAWK-INTEGRATION.md 第 6 节。
 
 # Metadata alone does not register identity. A trusted signed identity package
 # can be supplied to the installer for normal per-user registration.
 option(LUME_NOTIFICATION_IDENTITY "Build optional desktop notification identity metadata" ON)
 if(WIN32 AND MSVC AND LUME_NOTIFICATION_IDENTITY)
+  # 稀疏包身份必须与上一版已注册、已签名的包名和 publisher 完全一致；它不是界面上
+  # 展示的品牌名。此前 Nova.exe 启动崩溃的真实原因是 Windhawk 注入了 Nova 自身，
+  # 已通过 EnsureShellExcludedFromInjection() 排除，和这里的身份字符串无关。
   set(LUME_NOTIFICATION_IDENTITY_NAME "Lume.Desktop.NotificationIdentity")
   set(LUME_NOTIFICATION_IDENTITY_PUBLISHER "CN=LumeDesktop" CACHE STRING "Exact subject of the trusted notification identity signing certificate")
   string(STRIP "${LUME_NOTIFICATION_IDENTITY_PUBLISHER}" lume_identity_publisher_trimmed)

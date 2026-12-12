@@ -26,7 +26,15 @@ labels['zh-TW']=Object.fromEntries(Object.entries(labels['zh-CN']).map(([key,val
  */
 export function mountTitlebar(host, bridge, unavailable=()=>{}, callbacks={}) {
   const doc=host.ownerDocument,win=doc.defaultView;
-  host.innerHTML = `<div data-lume-shared-titlebar data-visible="true"><div class="lume-titlebar__drag"></div><div class="lume-titlebar__controls">
+  host.innerHTML = `<div data-lume-shared-titlebar data-visible="true"><div class="lume-titlebar__drag"></div><div class="lume-titlebar__brand" aria-hidden="true">
+    <svg class="lume-titlebar__brandmark" viewBox="0 0 48 48" focusable="false">
+      <defs><linearGradient id="novaTitlebarFill" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#5ac8fa"/><stop offset="1" stop-color="#7b61ff"/>
+      </linearGradient></defs>
+      <rect x="1.5" y="1.5" width="45" height="45" rx="13.5" fill="url(#novaTitlebarFill)"/>
+      <path d="M15.5 33.5V14.5L32.5 33.5V14.5" fill="none" stroke="rgba(255,255,255,.96)"
+        stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg><span class="lume-titlebar__brandname">Nova</span></div><div class="lume-titlebar__controls">
     <div class="lume-titlebar__account" style="display:none"><button type="button" class="lume-titlebar__button lume-titlebar__login" aria-expanded="false">
     <span class="lume-titlebar__avatar-frame"><span data-lume-account-avatar><span data-lume-avatar-fallback>${LUME_LOGO}</span>
     <img class="lume-titlebar__avatar" alt="" referrerpolicy="no-referrer" hidden></span>

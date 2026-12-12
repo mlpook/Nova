@@ -1,5 +1,5 @@
 ﻿# Nova 便携包自检/装配脚本
-# 用途：把整个 D:\lume 目录拷到任意位置后，运行本脚本即可重新装配服务与配置。
+# 用途：把整个 Nova 目录拷到任意位置后，运行本脚本即可重新装配服务与配置。
 # 用法：右键「使用 PowerShell 运行」，或在管理员 PowerShell 里执行：
 #     powershell -ExecutionPolicy Bypass -File portable-setup.ps1
 
@@ -38,6 +38,31 @@ if ($missing.Count -gt 0) {
     Write-Host "包不完整，无法装配。请从原始包补齐下列项后重试：" -ForegroundColor Red
     $missing | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
     exit 1
+}
+
+# ---------- 1.5 可见品牌字符串（可选，需要 Python） ----------
+# 只替换工具窗口标题/错误框里的 Windhawk，不碰服务名、注册表路径和协议。
+$brandScript = Join-Path $root 'brand_engine.py'
+if (Test-Path -LiteralPath $brandScript) {
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if ($python) {
+        try {
+            & $python.Source $brandScript $exe
+            $modDir = Join-Path $root 'Data\Engine\Mods\64'
+            if (Test-Path -LiteralPath $modDir) {
+                Get-ChildItem -LiteralPath $modDir -Filter '*.dll' |
+                    ForEach-Object { & $python.Source $brandScript $_.FullName }
+            }
+            $localeDir = Join-Path $root 'UI\resources\app\extensions\windhawk\webview\locales'
+            if (Test-Path -LiteralPath $localeDir) {
+                Get-ChildItem -LiteralPath $localeDir -Recurse -Filter 'translation.json' |
+                    ForEach-Object { & $python.Source $brandScript $_.FullName }
+            }
+            Ok '内核、工具弹窗、模块标题与语言包的可见品牌字符串已替换为 Nova'
+        }
+        catch { Warn "品牌字符串替换失败: $($_.Exception.Message)" }
+    }
+    else { Warn '未找到 Python，跳过品牌字符串替换（不影响功能）' }
 }
 
 # ---------- 2. 修正配置路径（可选，正常情况下已是相对路径） ----------
@@ -122,9 +147,29 @@ try {
         if (-not (Test-Path -LiteralPath $settingsKey)) { New-Item -Path $settingsKey -Force | Out-Null }
         New-ItemProperty -LiteralPath $settingsKey -Name 'HideTrayIcon' -Value 1 -PropertyType DWord -Force | Out-Null
         Ok "注册表 $settingsKey 的 HideTrayIcon 已设为 1"
+
+        # 全局排除由 SYSTEM 服务写入，普通用户启动 Nova 无需提权；它覆盖以后新装
+        # 的模块，避免只有旧模块的 ExcludeCustom 里有 Nova.exe 而导致新模块注入崩溃。
+        $engineSettingsKey = Join-Path $regRoot 'Engine\Settings'
+        if (-not (Test-Path -LiteralPath $engineSettingsKey)) { New-Item -Path $engineSettingsKey -Force | Out-Null }
+        $currentExclude = [string](Get-ItemProperty -LiteralPath $engineSettingsKey -Name 'Exclude' -ErrorAction SilentlyContinue).Exclude
+        $parts = @($currentExclude -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        $required = @('LumeShell.exe', 'Nova.exe', 'msedgewebview2.exe')
+        $missing = @($required | Where-Object { $parts -notcontains $_ })
+        if ($missing.Count -gt 0) {
+            $backup = Join-Path $root 'Data\engine-settings-before-exclude.reg'
+            if (-not (Test-Path -LiteralPath $backup)) {
+                $regExportPath = $engineSettingsKey -replace '^HKLM:\\', 'HKLM\'
+                & reg.exe export $regExportPath $backup /y 2>$null | Out-Null
+            }
+            $parts += $missing
+            New-ItemProperty -LiteralPath $engineSettingsKey -Name 'Exclude' -Value ($parts -join ', ') -PropertyType String -Force | Out-Null
+            Ok ("全局注入排除已加入 {0} -> {1}" -f ($missing -join ', '), $engineSettingsKey)
+        }
+        else { Ok '全局注入排除已包含 Nova、旧 Shell 与 WebView2 进程' }
     }
 }
-catch { Warn "写入注册表 HideTrayIcon 失败: $($_.Exception.Message)" }
+catch { Warn "写入注册表 HideTrayIcon/全局排除失败: $($_.Exception.Message)" }
 
 # ---------- 3. 注册服务 ----------
 Write-Host ""

@@ -61,7 +61,7 @@ const text={
     supportChecks:'Startup self-check',supportChecking:'Checking…',supportCheckOk:'OK',supportCheckProblem:'Problem',supportCheckUnknown:'Unknown',supportFix:'Suggestion: ',
     supportHelp:'For solutions, see',supportDocument:'Official bug troubleshooting guide',
     supportDone:'Saved to your desktop: {file}. Please send this file to us.',supportFailed:'Could not create the report: {error}',supportUnavailable:'The diagnostic report is not available right now.',
-    language:'Language',languageDescription:'Choose the display language for Lume.',balancedMode:'Balanced mode',
+    language:'Language',languageDescription:'Choose the display language for Nova.',balancedMode:'Balanced mode',
     interfaceScale:'Interface scale',interfaceScaleRatio:'Scale',
     interfaceScaleDescription:'Scale the manager window, text and controls together. Default: 75%.',
     balancedDescription:'Play video wallpapers at 30 fps. Release the player while other apps are active and resume on the desktop.',autostartLabel:'Start Nova with Windows',
@@ -190,11 +190,11 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     <div class="application-settings__diagnostics-evidence" data-diagnostic-evidence></div>
     </div>
     <div class="application-settings__panel application-settings__about" data-settings-panel="about" hidden>
-    <div class="application-settings__brand"><div class="application-settings__logo">${LUME_LOGO}</div><div class="application-settings__brand-name">LumeDesktop</div>
+    <div class="application-settings__brand"><div class="application-settings__logo">${LUME_LOGO}</div><div class="application-settings__brand-name">Nova</div>
     <div class="application-settings__version"><span data-settings-text="version"></span> 1.1.6</div>
     <div class="application-settings__update-actions">${['checkUpdate','downloadUpdate','installUpdate'].map(action=>`<button type="button" data-settings-action="${action}">${action==='checkUpdate'?REFRESH_ICON:`<span class="application-settings__glyph" aria-hidden="true">${action==='downloadUpdate'?'&#xE896;':'&#xE74E;'}</span>`}<span data-settings-text="${action}"></span></button>`).join('')}</div>
     <div data-update-status role="status" aria-live="polite"></div><progress data-update-progress max="100" hidden></progress></div>
-    <div class="application-settings__copyright">Copyright 2026 LumeDesktop · <button type="button" class="application-settings__legal" data-settings-legal data-settings-text="agreement"></button></div><div class="application-settings__legal-text" data-settings-legal-text hidden></div></div></div>
+    <div class="application-settings__copyright">Copyright 2026 Nova · <button type="button" class="application-settings__legal" data-settings-legal data-settings-text="agreement"></button></div><div class="application-settings__legal-text" data-settings-legal-text hidden></div></div></div>
     <p class="application-settings__message" data-settings-message role="status" aria-live="polite"></p></section>`;
   host.replaceChildren(root);
   const $=selector=>root.querySelector(selector),panels=[...root.querySelectorAll('[data-settings-panel]')];
@@ -496,7 +496,7 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     try {
       const blob=new Blob([diagnostics.text(report)],{type:'application/json'});
       const url=URL.createObjectURL(blob),anchor=doc.createElement('a');
-      anchor.href=url;anchor.download=`lume-diagnostic-${new Date().toISOString().replaceAll(':','-')}.json`;
+      anchor.href=url;anchor.download=`nova-diagnostic-${new Date().toISOString().replaceAll(':','-')}.json`;
       anchor.click();setTimeout(()=>URL.revokeObjectURL(url),0);
       diagnostics.saveNote(note);setDiagnosticMessage(text[effective('language')].diagnosticExported);
     } catch {setDiagnosticMessage(text[effective('language')].failure);}

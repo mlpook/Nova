@@ -134,7 +134,7 @@ InstallShutdownResult StopInstalledLume(const fs::path& directory, InstallShutdo
     while (root.has_relative_path() && !root.has_filename()) root = root.parent_path();
     if (root.empty() || root == root.root_path()) return InstallShutdownResult::InvalidDirectory;
     std::vector<Target> targets;
-    for (const auto* relative : {L"LumeShell.exe", L"LumeLauncher.exe", L"LumeMusicHost.exe",
+    for (const auto* relative : {L"Nova.exe", L"LumeShell.exe", L"LumeLauncher.exe", L"LumeMusicHost.exe",
         L"LumeIconHost.exe", L"LumeMinimizeHost32.exe", L"LumeMinimizeHost64.exe",
         L"wallpaper-runtime\\mpv.exe"}) {
         const auto path = root / relative;
@@ -144,7 +144,7 @@ InstallShutdownResult StopInstalledLume(const fs::path& directory, InstallShutdo
         if (image.size() <= prefix.size() || !Same(image.substr(0, prefix.size()), prefix) ||
             (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT)))
             return InstallShutdownResult::InvalidDirectory;
-        targets.push_back({image, Same(relative, L"LumeShell.exe")});
+        targets.push_back({image, Same(relative, L"Nova.exe") || Same(relative, L"LumeShell.exe")});
     }
     std::vector<Process> processes;
     const auto gracefulDeadline = GetTickCount64() + std::min<DWORD>(timing.gracefulMs, 8000);

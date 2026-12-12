@@ -32,6 +32,16 @@ using namespace webview_detail;
 namespace {
 constexpr const wchar_t* kClassName = lume::window_ids::ManagerClass;
 constexpr wchar_t kPageUrl[] = L"https://lume.local/index.html";
+std::string NarrowForLog(const wchar_t* value) {
+    if (!value) return "<null>";
+    const int length = static_cast<int>(wcslen(value));
+    if (!length) return {};
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, value, length, nullptr, 0, nullptr, nullptr);
+    if (bytes <= 0) return "<unprintable>";
+    std::string result(static_cast<size_t>(bytes), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, value, length, result.data(), bytes, nullptr, nullptr);
+    return result;
+}
 constexpr wchar_t kMusicFontPrefix[] = L"https://lume-fonts.local/";
 constexpr wchar_t kMusicFontFilter[] = L"https://lume-fonts.local/*";
 constexpr std::uint64_t kMaxMusicFontBytes = 50ULL * 1024 * 1024;
@@ -227,6 +237,7 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
     ComPtr<ICoreWebView2_19> memoryView;
     ui::WebViewLifecycle lifecycle;
     bool suspendInFlight = false, gameCovered = false;
+    bool profileRecoveryAttempted = false;
     void UpdateVisibility(bool minimized) {
         if (closing) return;
         const bool show=!gameCovered && !minimized;
@@ -640,9 +651,15 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
         hr = view->add_WebMessageReceived(message.Get(), &messageToken);
         if (FAILED(hr)) { Fail(L"无法初始化页面消息", hr); return; } messageRegistered = true;
         auto navigation = Handler<ICoreWebView2NavigationStartingEventHandler, ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs*>(
-            L"{9adbe429-f36d-432b-9ddc-f8881fbd76e3}", [](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) {
+            L"{9adbe429-f36d-432b-9ddc-f8881fbd76e3}", [weak](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) {
                 LPWSTR uri = nullptr; args->get_Uri(&uri);
-                if (!IsPageUrl(uri)) args->put_Cancel(TRUE);
+                const bool allowed = IsPageUrl(uri);
+                if (!allowed) args->put_Cancel(TRUE);
+                if (!allowed) {
+                    const auto self = weak.lock();
+                    if (self && uri) diag::Log("webview-navigation",
+                        "blocked uri=" + NarrowForLog(uri));
+                }
                 CoTaskMemFree(uri); return S_OK;
             });
         hr = view->add_NavigationStarting(navigation.Get(), &navigationToken);
@@ -654,8 +671,23 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
         hr = view->add_NewWindowRequested(popup.Get(), &popupToken);
         if (FAILED(hr)) { Fail(L"无法初始化窗口边界", hr); return; } popupRegistered = true;
         auto completed = Handler<ICoreWebView2NavigationCompletedEventHandler, ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*>(
-            L"{d33a35bf-1c49-4f98-93ab-006e0533fe1c}", [weak](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) {
-                BOOL success = FALSE; args->get_IsSuccess(&success);
+            L"{d33a35bf-1c49-4f98-93ab-006e0533fe1c}", [weak](ICoreWebView2* view, ICoreWebView2NavigationCompletedEventArgs* args) {
+                BOOL success = FALSE;
+                COREWEBVIEW2_WEB_ERROR_STATUS errorStatus = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                UINT64 navigationId = 0;
+                const HRESULT successResult = args ? args->get_IsSuccess(&success) : E_POINTER;
+                const HRESULT statusResult = args ? args->get_WebErrorStatus(&errorStatus) : E_POINTER;
+                const HRESULT idResult = args ? args->get_NavigationId(&navigationId) : E_POINTER;
+                LPWSTR uri = nullptr;
+                const HRESULT uriResult = view ? view->get_Source(&uri) : E_POINTER;
+                diag::Log("webview-navigation", std::string(success ? "completed" : "failed") +
+                    " uri=" + NarrowForLog(uri) + " webErrorStatus=" + std::to_string(static_cast<int>(errorStatus)) +
+                    " navigationId=" + std::to_string(navigationId) +
+                    " successHr=" + std::to_string(static_cast<unsigned long>(successResult)) +
+                    " statusHr=" + std::to_string(static_cast<unsigned long>(statusResult)) +
+                    " idHr=" + std::to_string(static_cast<unsigned long>(idResult)) +
+                    " uriHr=" + std::to_string(static_cast<unsigned long>(uriResult)));
+                CoTaskMemFree(uri);
                 if(const auto self=weak.lock()){
                     self->Startup(success?"navigation-complete":"navigation-failed");
                     if(!success)self->Fail(L"界面资源加载失败", E_FAIL);
@@ -697,7 +729,15 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
         Startup(integrity.recovered?"ui-recovered":"ui-verified");
         diag::Log("webview-startup",std::string(integrity.recovered?"ui-recovered":"ui-verified")+
             " files="+std::to_string(BuiltUiManifest().size())+" damaged="+std::to_string(integrity.damaged));
-        loader = LoadLibraryExW((directory / L"WebView2Loader.dll").c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+        StartEnvironment(profile);
+    }
+    std::filesystem::path RecoveryProfileDirectory() const {
+        const auto base = ProfileDirectory(verification).parent_path();
+        return base / L"WebView2-recovered" / std::to_wstring(GetCurrentProcessId());
+    }
+    void StartEnvironment(const std::filesystem::path& profile) {
+        const auto directory = ExecutableDirectory();
+        if (!loader) loader = LoadLibraryExW((directory / L"WebView2Loader.dll").c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!loader) { Fail(L"无法加载 WebView2Loader.dll", HRESULT_FROM_WIN32(GetLastError())); return; }
         using CreateEnvironment = HRESULT(STDAPICALLTYPE*)(PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions*, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*);
         auto address = GetProcAddress(loader, "CreateCoreWebView2EnvironmentWithOptions");
@@ -718,8 +758,22 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
                 auto controllerReady = Handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler, HRESULT, ICoreWebView2Controller*>(
                     L"{6c4819f3-c9b7-4260-8127-c9f5bde7f68c}", [self](HRESULT hr, ICoreWebView2Controller* controller) {
                         if (self->closing) { if (controller) controller->Close(); return S_OK; }
-                        if (FAILED(hr) || !controller) self->Fail(L"页面窗口创建失败", hr);
-                        else self->AttachController(controller);
+                        diag::Log("webview-startup", "controller-result hr=" +
+                            std::to_string(static_cast<unsigned long>(hr)) +
+                            " controller=" + std::to_string(controller ? 1 : 0));
+                        if (FAILED(hr) || !controller) {
+                            if (controller) controller->Close();
+                            if (!self->profileRecoveryAttempted) {
+                                self->profileRecoveryAttempted = true;
+                                diag::Log("webview-startup", "retrying with isolated profile");
+                                self->environment.Reset();
+                                self->StartEnvironment(self->RecoveryProfileDirectory());
+                            } else {
+                                self->Fail(L"页面窗口创建失败", hr);
+                            }
+                        } else {
+                            self->AttachController(controller);
+                        }
                         return S_OK;
                     });
                 const auto hr = created->CreateCoreWebView2Controller(self->hwnd, controllerReady.Get());

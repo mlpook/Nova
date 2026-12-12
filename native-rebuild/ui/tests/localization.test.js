@@ -428,7 +428,7 @@ test("wallpaper error mappings preserve every Chinese message and resolve Englis
     [["WALLPAPER_CATALOG_OFFLINE"], "暂时无法更新官方目录，正在显示已缓存的壁纸", "Cannot update the official catalog. Showing cached wallpapers."],
     [["WALLPAPER_CATALOG_CACHE_SAVE"], "官方目录已更新，但本地缓存保存失败", "The official catalog was updated, but its local cache could not be saved."],
     [["WALLPAPER_PLAYER_EXITED"], "壁纸播放器意外退出，请点击“应用”重试", 'The wallpaper player exited unexpectedly. Click "Apply" to try again.'],
-    [["WALLPAPER_RUNTIME_FAILED"], "壁纸服务异常，请重新启动 Nova", "The wallpaper service failed. Restart Lume."],
+    [["WALLPAPER_RUNTIME_FAILED"], "壁纸服务异常，请重新启动 Nova", "The wallpaper service failed. Restart Nova."],
     [["WALLPAPER_BUSY", "busy"], "正在处理壁纸，请稍候", "Processing wallpaper. Please wait."],
     [["WALLPAPER_SAVE_FAILED", "save"], "壁纸设置保存失败，请重试", "Could not save wallpaper settings. Please try again."],
     [["WALLPAPER_FAVORITES_LOAD"], "本地喜欢记录读取失败，请重试", "Could not load local likes. Please try again."],

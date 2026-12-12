@@ -41,7 +41,7 @@ Run `build-material.ps1 -OutputDirectory <absolute-output-directory>` with
 PowerShell. Build-time tools are discovered with vswhere; the build does not
 download dependencies. Add `widget_material_runtime.cpp` to the application
 library that owns native widgets. Stage **LumeGlass.dll and LumeGlass.NOTICE**
-beside LumeShell.exe; do not stage the `.obj`, `.exp`, or MSVC import `.lib`.
+beside Nova.exe; do not stage the `.obj`, `.exp`, or MSVC import `.lib`.
 
 `compile-material-shaders.cpp` compiles the liquid/frosted and scene blit/clear
 shaders during the build with the original `D3DCOMPILE_OPTIMIZATION_LEVEL3` flags.

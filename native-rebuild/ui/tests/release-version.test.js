@@ -25,10 +25,10 @@ test('installer and package outputs cannot overwrite the accepted old installer'
   assert.equal(installer.match(/^AppVersion=([\d.]+)/m)?.[1], version);
   assert.equal(installer.match(/^VersionInfoVersion=([\d.]+)/m)?.[1], version);
   assert.equal(installer.match(/^VersionInfoProductVersion=([\d.]+)/m)?.[1], version);
-  assert.ok(installer.includes(`"LumeSetup-${version}"`));
+  assert.ok(installer.includes(`"NovaSetup-${version}"`));
   const script = read('tests/scripts/package-original-pages.ps1');
-  assert.ok(script.includes(`$outputName = 'LumeSetup-${version}.exe'`));
-  assert.ok(script.includes(`previous-LumeSetup-${version}.exe`));
+  assert.ok(script.includes(`$outputName = 'NovaSetup-${version}.exe'`));
+  assert.ok(script.includes(`previous-NovaSetup-${version}.exe`));
   assert.doesNotMatch(script, /LumeSetup-1\.0\.2\.1/);
 });
 

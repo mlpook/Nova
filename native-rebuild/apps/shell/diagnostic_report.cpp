@@ -417,7 +417,7 @@ Json RelatedSoftware() {
 
 Json Installation(const fs::path& install) {
     Json result{{"directory", install.u8string()}};
-    for (const auto* name : {L"LumeShell.exe",L"LumeGlass.dll", L"wallpaper-runtime\\mpv.exe", L"LumeMusicHost.exe", L"WebView2Loader.dll"}) {
+    for (const auto* name : {L"Nova.exe", L"LumeGlass.dll", L"wallpaper-runtime\\mpv.exe", L"LumeMusicHost.exe", L"WebView2Loader.dll"}) {
         const auto file = install / name;
         std::error_code error;
         if (!fs::is_regular_file(file, error)) { result["files"][Utf8(name)] = "missing"; continue; }
@@ -692,7 +692,7 @@ std::string Summary(const DiagnosticReportInput& input, const Json& system, cons
                     const std::vector<std::string>& crashes, const std::vector<std::string>& skipped,
                     const std::vector<SelfCheck>& checks, bool report, std::size_t skippedOmitted = 0) {
     std::string text;
-    text += std::string(report ? "Nova 诊断报告" : "Nova 诊断信息") + "\r\n生成时间: " + Now() + "\r\nLume 版本: " + input.version + "\r\n";
+    text += std::string(report ? "Nova 诊断报告" : "Nova 诊断信息") + "\r\n生成时间: " + Now() + "\r\nNova 版本: " + input.version + "\r\n";
     const auto& os = system["windows"];
     // Windows 11 keeps "Windows 10" in ProductName; the build tells them apart.
     auto product = os.value("productName", std::string{});

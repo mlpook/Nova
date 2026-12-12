@@ -34,6 +34,8 @@ import {
   windhawkDetailPage,
   windhawkMcp,
   windhawkAi,
+  windhawkDetailOrigin,
+  windhawkReturnPage,
   aiTranslateMessages,
   aiTranslationsFromReply,
   parseSettingsSchema,
@@ -479,10 +481,11 @@ function render() {
   dockSummonShortcut.cancel();
   syncWallpaperStats();
   wallpaperScroll.capture(content);
-  // 商城/模块列表每次 render 都是全新的滚动容器，不记住位置安装完成时会把人弹回顶部。
+  // 商城/模块列表每次 render 都是全新的滚动容器，按 view:page 分别记住位置，
+  // 首页/商城进详情再返回时不会跳回顶部。
   const whKey = `${state.view}:${windhawkState.page}`;
   const whHost = content.querySelector('.WhEmbed, .WhShell');
-  if (whHost && whKey === whScroll.key) whScroll.top = whHost.scrollTop;
+  if (whHost && whRenderedKey) whScrollPositions.set(whRenderedKey, whHost.scrollTop);
   if (state.view !== "music") closeMusicPage();
   if (state.view !== "applicationSettings") applicationSettings.hide();
   stopWallpaperPreview();
@@ -555,8 +558,10 @@ function render() {
   wallpaperScroll.restore(content,state);
   const whNext = content.querySelector('.WhEmbed, .WhShell');
   if (whNext) {
-    if (whKey === whScroll.key) whNext.scrollTop = whScroll.top;
-    else whScroll = { key: whKey, top: 0 };
+    whNext.scrollTop = whScrollPositions.get(whKey) || 0;
+    whRenderedKey = whKey;
+  } else {
+    whRenderedKey = '';
   }
   componentSettings.syncScopes(['radial','dock','dynamicIsland'],state);
   glass.sync();
@@ -893,8 +898,7 @@ content.addEventListener("click", (event) => {
       windhawkState.detail = null;
       windhawkState.detailStatus = 'idle';
       windhawkState.detailError = '';
-      render();
-      requestWindhawk('show', id);
+      render();  // render() 会发起一次 show；这里不再重复请求。
     }
   }
   else if (button.dataset.whInstall !== undefined) {
@@ -1215,8 +1219,9 @@ window.addEventListener("focus", dailyUpdateReminder.tryShow);
 // Every module page is rendered from CLI output; the page never guesses state.
 // `installed` and `storeMods` are lookup maps so the detail page can join local
 // state with repository metadata (rating, downloads, latest version).
-// 商城/模块列表的滚动位置：view:page 变化时归零，同一页面重渲染时还原。
-let whScroll = { key: '', top: 0 };
+// 商城/模块列表的滚动位置：按 view:page 分开保存，详情返回时还原来源页位置。
+const whScrollPositions = new Map();
+let whRenderedKey = '';
 // 无障碍播报只在阶段切换/25% 整数档触发，避免每 1% 都念一次。
 let whAnnouncedStep = -1;
 
@@ -1251,6 +1256,7 @@ const windhawkState = {
   filter: 'all',
   current: null,
   detail: null,
+  detailOrigin: '',
   detailStatus: 'idle',
   detailError: '',
   config: null,
@@ -1502,7 +1508,15 @@ function receiveWindhawk(message) {
       if (failure) showNotice(t('安装失败：', 'Install failed: ') + failure);
       else if (finishedId && windhawkState.localizeOnInstall) windhawkLocalize(finishedId, true);
     }
+    const refreshDetail = message.kind === 'installed' && !failure &&
+      windhawkState.page === 'detail' && finishedId &&
+      whBaseId(windhawkState.current) === finishedId;
+    if (refreshDetail) {
+      windhawkState.detail = null;
+      windhawkState.detailStatus = 'loading';
+    }
     requestWindhawk('list');
+    if (refreshDetail) requestWindhawk('show', finishedId);
     render();
     return;
   }
@@ -1657,10 +1671,14 @@ function windhawkToggleLocal(id, enabled) {
 }
 
 function windhawkOpen(id) {
+  // 首页内嵌商城和独立商城都能打开详情，但必须先切到模块主视图；
+  // 否则只改变 windhawkState.page，首页 render() 仍然绘制首页，看起来就是点不动。
+  const origin = windhawkDetailOrigin(state.view, windhawkState.page);
   windhawkState.page = 'detail';
   windhawkState.current = id;
   windhawkState.detail = null;
-  windhawkState.detailStatus = 'idle';
+  windhawkState.detailOrigin = origin;
+  windhawkState.detailStatus = 'loading';
   windhawkState.detailError = '';
   windhawkState.config = null;
   windhawkState.tab = 'about';
@@ -1670,18 +1688,23 @@ function windhawkOpen(id) {
   windhawkState.sourceStatus = 'idle';
   windhawkState.saveError = '';
   windhawkState.settingsMode = 'form';
+  if (origin === 'home') dispatch({type: 'navigate', view: 'windhawk'});
+  else render();
+  // detailStatus 已设为 loading，render() 不会重复发起 show 请求。
   requestWindhawk('show', id);
-  render();
 }
 
 function windhawkBack() {
-  windhawkState.page = 'list';
+  const origin = windhawkState.detailOrigin || 'list';
+  windhawkState.page = windhawkReturnPage(origin);
   windhawkState.current = null;
   windhawkState.detail = null;
+  windhawkState.detailOrigin = '';
   windhawkState.detailStatus = 'idle';
   windhawkState.detailError = '';
   windhawkState.config = null;
-  render();
+  if (origin === 'home') dispatch({type: 'navigate', view: 'home'});
+  else render();
 }
 
 function windhawkMarkDirty() {

@@ -22,6 +22,34 @@ std::string RunWindhawkMcp(const std::string& script, unsigned timeoutMs);
 // when every injected module unloads from the target processes.
 // Returns false when the caller lacks the rights to control the service.
 bool SetWindhawkEngineRunning(bool running);
+// Appends the shell's own executable to every mod's custom exclusion list.
+// The engine otherwise injects windhawk.dll into this process as well, and a
+// mod that does not expect to run inside the shell takes the whole app down at
+// startup (access violation before the first log line). Best effort: returns
+// how many mods were changed, 0 when the registry is not writable.
+int EnsureShellExcludedFromInjection();
+// Adds the shell executable to the engine-wide process exclusion list
+// (`engine.exclude`) through windhawk-cli. Unlike the per-mod registry write,
+// this goes through the SYSTEM service and therefore works from the
+// non-elevated shell; it also covers mods installed later. Call after the
+// engine service is running. Returns true when the exclusion is in place.
+bool EnsureGlobalEngineExclusion();
+// Stops this engine's helper processes left after the service stops: windhawk-mod.exe
+// and windhawk.exe running with -service/-tool-mod, but only under <module>\engine\.
+// It never touches other installs, the service host (SCM owns that), or a Windhawk UI
+// the user launched by hand (argument-less windhawk.exe / windhawk-ui.exe).
+void StopEngineProcesses();
+// Closes the engine's "mod tasks in use" monitor window. It exists to offer a
+// button into the official Windhawk UI, which the Nova shell replaces.
+void SuppressEngineInUseDialog();
+// When the shell dies abnormally its own shutdown code never runs, leaving the
+// injection service and its -tool-mod helpers alive after Nova is gone. Start a
+// detached watchdog (same exe, --engine-watchdog <pid>) that waits on the
+// parent's process handle and, once it is gone for any reason, stops the service
+// and sweeps the helpers. RunEngineWatchdogIfRequested() returns the watchdog's
+// exit code, or -1 when this process is a normal launch.
+int RunEngineWatchdogIfRequested();
+void StartEngineWatchdog();
 // Escapes one argument so CreateProcessW's parser hands the child the exact
 // bytes, quotes and trailing backslashes included.
 std::string QuoteWindowsArgument(const std::string& argument);

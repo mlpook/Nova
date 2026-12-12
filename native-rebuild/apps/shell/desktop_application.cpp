@@ -1300,10 +1300,16 @@ struct DesktopApplication::State {
         auto mod=CliDataEx("--json mod show "+id,60000,error);
         bool degraded=false;
         if(mod.is_null()) {
-            // 引擎读不出这条记录（CLI 版本缺陷、设置值解析失败）时退到「已安装列表
-            // + 仓库记录」，详情页照样有名字、版本、README 和源码，不再永远转圈。
+            // 引擎读不出这条记录时退到「已安装列表 + 仓库记录」组装一份概要，详情页
+            // 照常有名字、版本、README。两种情况都会走到这里：已安装但 CLI 解析失败
+            // （设置值不兼容、CLI 缺陷），以及**根本没安装的商城模块**（`mod show`
+            // 直接返回 MOD_NOT_INSTALLED）。后者 `mod list` 里没有条目，只能靠仓库
+            // 记录，否则会一直 unavailable、重试永远失败。
+            std::string bare=id;
+            if(bare.rfind("local@",0)==0)bare=bare.substr(6);
             const auto entry=FindModInList(id);
-            if(entry.is_null()) {
+            const auto repo=RepoRecord(bare);
+            if(entry.is_null()&&repo.is_null()) {
                 PostWindhawkJson("show","unavailable",id,
                     error.empty()?nlohmann::json(nullptr):nlohmann::json{{"error",error}});
                 return;
@@ -1311,12 +1317,12 @@ struct DesktopApplication::State {
             degraded=true;
             mod=nlohmann::json::object();
             nlohmann::json meta=nlohmann::json::object();
-            for(const char* key:{"name","description","author","version"}) {
-                if(entry.contains(key)&&!entry[key].is_null())meta[key]=entry[key];
+            if(!entry.is_null()) {
+                for(const char* key:{"name","description","author","version"}) {
+                    if(entry.contains(key)&&!entry[key].is_null())meta[key]=entry[key];
+                }
             }
-            std::string bare=id;
-            if(bare.rfind("local@",0)==0)bare=bare.substr(6);
-            if(const auto repo=RepoRecord(bare);!repo.is_null()) {
+            if(!repo.is_null()) {
                 if(const auto remote=repo.find("metadata");remote!=repo.end()&&remote->is_object()) {
                     for(auto item=remote->begin();item!=remote->end();++item)
                         if(!meta.contains(item.key()))meta[item.key()]=item.value();
@@ -1326,10 +1332,35 @@ struct DesktopApplication::State {
             }
             mod["metadata"]=meta;
             mod["id"]=id;
-            mod["config"]=entry.contains("config")&&entry["config"].is_object()
+            // config：已安装沿用列表里的；未安装至少要给出仓库声明的注入范围 include。
+            nlohmann::json config=!entry.is_null()&&entry.contains("config")&&entry["config"].is_object()
                 ?entry["config"]:nlohmann::json::object();
+            if(!repo.is_null()) {
+                const auto remote=repo.find("metadata");
+                if(remote!=repo.end()&&remote->is_object())
+                    if(const auto inc=remote->find("include");inc!=remote->end()&&inc->is_array())
+                        config["include"]=*inc;
+            }
+            if(!config.contains("include"))config["include"]=nlohmann::json::array();
+            mod["config"]=config;
+            // settings/defaults：仓库带 initialSettings 时按 key/value 铺平成对象，供
+            // 未安装模块预览默认值。settingsBlock 没有就不放，前端 parse 空串得 []。
+            if(!repo.is_null()) {
+                if(const auto init=repo.find("initialSettings");init!=repo.end()&&init->is_array()) {
+                    nlohmann::json settings=nlohmann::json::object();
+                    for(const auto& item:*init) {
+                        if(!item.is_object()||!item.contains("key")||!item["key"].is_string())continue;
+                        settings[item["key"].get<std::string>()]=item.contains("value")?item["value"]:nlohmann::json();
+                    }
+                    if(!settings.empty()) {
+                        mod["settings"]=settings;
+                        mod["defaults"]=settings;
+                    }
+                }
+            }
             mod["degraded"]=true;
-            if(!error.empty())mod["degradedReason"]=error;
+            // 未安装的商城模块，「未安装」不是错误，不把 MOD_NOT_INSTALLED 当原因显示。
+            if(!entry.is_null()&&!error.empty())mod["degradedReason"]=error;
         }
         nlohmann::json payload=mod;
         if(!degraded) {
@@ -2139,6 +2170,9 @@ HWND DesktopApplication::ManagerHandle()const{return state_->window.Handle();}
 bool DesktopApplication::ManagerReady()const{return state_->ready&&state_->window.Handle();}
 }
 int RunDesktopApplication(HINSTANCE instance){
+    // 崩溃时本进程的收尾代码不会执行，注入服务会残留；看门狗子进程在这里接管。
+    // 只有带 --engine-watchdog 的调用会返回非负值，普通启动继续往下走。
+    {const int watchdog=lume::platform::windows::RunEngineWatchdogIfRequested();if(watchdog>=0)return watchdog;}
     const auto launch=lume::platform::windows::CurrentShellLaunch();
     if(launch.kind==lume::platform::windows::ShellLaunchKind::Invalid)return 2;
     HANDLE singleton=CreateMutexW(nullptr,TRUE,L"Local\\LumeNativeShell1021");
@@ -2161,6 +2195,10 @@ int RunDesktopApplication(HINSTANCE instance){
     if(const auto dataRoot=lume::platform::windows::GetUserDataRootPath();!dataRoot.empty())
         lume::platform::windows::diag::Initialize(std::filesystem::u8path(dataRoot)/L"Diagnostics");
     lume::platform::windows::diag::InstallCrashHandler();
+    // 尽早拉起看门狗：本进程一旦崩溃（含启动期、停服期的崩溃），收尾代码都跑不到，
+    // 注入服务和工具进程会残留。看门狗等本进程句柄，本进程消失后补做停服 + 扫进程。
+    // 复用同一个 exe、无窗口，不占单例、不改部署清单。
+    lume::platform::windows::StartEngineWatchdog();
     lume::platform::windows::diag::Log("app",std::string("Nova ")+lume::application_settings::CurrentVersion+" started"+
         (launch.kind==lume::platform::windows::ShellLaunchKind::TrayOnly?" at sign-in (tray only)":"")+", pid "+std::to_string(GetCurrentProcessId()));
     // The environment once per run, off the startup path.
@@ -2261,12 +2299,28 @@ int RunDesktopApplication(HINSTANCE instance){
     options.wallpaperOptions.root=lume::platform::windows::GetWallpaperRootPath(wallpaperDirectory);
     // 内核跟着这个进程活：进来时把注入服务拉起来，退出时停掉。服务设成手动启动，
     // 开机不会自己跑，所以「关掉软件 = 模块全停」这一点靠这里保证。
+    // 内核会把 windhawk.dll 注入每一个新进程，包括 Nova 自己；模块进了 shell 进程
+    // 会在启动阶段直接崩掉（日志一行都留不下）。拉起服务之前先把本进程排除掉。
+    // 上一回没退干净的话，工具型 mod 会先占着托盘和桌面效果。
+    // 崩溃残留的服务必须先停，否则 Nova 在写排除表之前就已经暴露在注入面下。
+    lume::platform::windows::SetWindhawkEngineRunning(false);
+    lume::platform::windows::StopEngineProcesses();
+    // 全局排除在服务停机时也能读写。先确认落盘，再启动服务，避免 Nova 和
+    // WebView2 在引擎初始化/设置 backend 尚未就绪时被注入。
+    const bool globalExcluded=lume::platform::windows::EnsureGlobalEngineExclusion();
+    lume::platform::windows::diag::Log("app",globalExcluded?"global injection exclusion ready":"global injection exclusion FAILED");
+    const int excluded=lume::platform::windows::EnsureShellExcludedFromInjection();
+    lume::platform::windows::diag::Log("app","injection excluded for "+std::to_string(excluded)+" mods (per-mod)");
     const bool engineUp=lume::platform::windows::SetWindhawkEngineRunning(true);
     lume::platform::windows::diag::Log("app",engineUp?"engine service started":"engine service could not be started");
+    if(engineUp)lume::platform::windows::SuppressEngineInUseDialog();
     int result=1;
     {lume::shell::DesktopApplication app(instance,std::move(options));result=app.Run();}
     // 停服务会连带卸掉已注入到各进程的模块、结束引擎辅助进程，所以放在最后一步。
     const bool engineDown=lume::platform::windows::SetWindhawkEngineRunning(false);
+    // 服务停了以后，-tool-mod 拉起的 windhawk.exe / windhawk-mod.exe 还会独立活着，
+    // 必须再扫一遍我们的引擎目录收尾，否则关闭软件后模块仍在跑。
+    lume::platform::windows::StopEngineProcesses();
     lume::platform::windows::diag::Log("app",engineDown?"engine service stopped":"engine service could not be stopped");
     lume::platform::windows::diag::Log("app","exited, code "+std::to_string(result));
     ReleaseMutex(singleton);CloseHandle(singleton);return result;

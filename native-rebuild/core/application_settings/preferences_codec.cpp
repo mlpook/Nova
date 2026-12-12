@@ -152,6 +152,8 @@ StartupEntryKind ClassifyStartupEntry(const StartupEntry& entry, std::wstring_vi
         }
         if (SamePath(name, L"LumeShell.exe") && arguments == L" --tray-only")
             return StartupEntryKind::OtherInstallation;
+        if (SamePath(name, L"Nova.exe") && arguments == L" --tray-only")
+            return StartupEntryKind::OtherInstallation;
     } catch (...) {}
     return StartupEntryKind::Foreign;
 }

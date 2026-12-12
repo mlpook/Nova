@@ -36,6 +36,17 @@ const chip = (label, tone = "") =>
 // 「正在安装哪个模块」这类比较一律用去掉前缀的基础 id，否则更新路径永远对不上。
 const baseId = (id) => String(id || "").replace(/^local@/, "");
 
+// 详情可能从首页内嵌商城、独立商城或已安装列表进入；返回时回到原处。
+export function windhawkDetailOrigin(view, page) {
+  if (view === "home") return "home";
+  if (page === "store") return "store";
+  return "list";
+}
+
+export function windhawkReturnPage(origin) {
+  return origin === "store" ? "store" : "list";
+}
+
 // 三种返回语义：回到上级视图（桌面美化）、回到模块列表、从详情回到列表。
 const backButton = (label, target = "view") => {
   const attr = target === "list" ? 'data-wh-tab-page="list"'
@@ -390,15 +401,17 @@ function detailHeader(state, mod) {
 
   return `<div class="WhHero">
     <div class="WhHeroTop">
-      <button type="button" class="WhSwitch${installed?.enabled ? " is-on" : ""}" data-wh-toggle="${h(mod.id)}" data-enabled="${installed?.enabled ? "1" : "0"}" aria-pressed="${installed?.enabled ? "true" : "false"}" aria-label="${h(t("启用或停用", "Enable or disable"))}"><span></span></button>
+      ${installed ? `<button type="button" class="WhSwitch${installed.enabled ? " is-on" : ""}" data-wh-toggle="${h(mod.id)}" data-enabled="${installed.enabled ? "1" : "0"}" aria-pressed="${installed.enabled ? "true" : "false"}" aria-label="${h(t("启用或停用", "Enable or disable"))}"><span></span></button>` : ""}
       <div class="WhHeroText">
         <h2>${h(meta.name || installed?.name || mod.id)}</h2>
         <p>${h(meta.description || installed?.description || "")}</p>
       </div>
       <div class="WhHeroActions">
-        ${state.localizeState === "running"
-          ? `<span class="WhGhost is-busy">${h(t("汉化中…", "Localizing…"))}</span>`
-          : `<button type="button" class="WhGhost" data-wh-localize="${h(mod.id)}">${h(localizeLabel)}</button>`}
+        ${!installed
+          ? `<button type="button" class="WhGhost is-accent${busy ? " is-busy" : ""}" data-wh-install="${h(mod.id)}">${h(busy ? busyLabel : t("安装", "Install"))}</button>`
+          : state.localizeState === "running"
+            ? `<span class="WhGhost is-busy">${h(t("汉化中…", "Localizing…"))}</span>`
+            : `<button type="button" class="WhGhost" data-wh-localize="${h(mod.id)}">${h(localizeLabel)}</button>`}
         ${updatable ? `<button type="button" class="WhGhost is-accent${busy ? " is-busy" : ""}" data-wh-update="${h(mod.id)}">${h(busy ? busyLabel : t("更新到最新", "Update"))}</button>` : ""}
       </div>
     </div>
@@ -440,10 +453,15 @@ function detailFailed(state) {
 function degradedBanner(state) {
   if (!state?.detail?.degraded) return "";
   const reason = state.detail.degradedReason || "";
+  const installed = state.installed?.get?.(state.detail.id);
+  const message = installed
+    ? t("引擎无法返回完整记录，下面显示的是已安装列表里的内容；设置值和注入范围可能为空，改动不会生效。",
+      "The engine could not return the full record, so this page shows what the installed list knows. Setting values and injection scope may be empty, and changes will not apply.")
+    : t("这个模块尚未安装，下面显示仓库中的说明和元数据；安装后才能读取并调整设置。",
+      "This mod is not installed yet. The repository description and metadata are shown below; settings become available after installation.");
   return `<div class="WhWarn">
     <strong>${h(t("这个模块只能读到概要信息", "Only a summary is available for this mod"))}</strong>
-    <span>${h(t("引擎无法返回完整记录，下面显示的是已安装列表里的内容；设置值和注入范围可能为空，改动不会生效。",
-      "The engine could not return the full record, so this page shows what the installed list knows. Setting values and injection scope may be empty, and changes will not apply."))}</span>
+    <span>${h(message)}</span>
     ${reason ? `<code>${h(reason)}</code>` : ""}
   </div>`;
 }
@@ -581,7 +599,12 @@ export function windhawkDetailPage(state) {
     : active === "code" ? codeTab(state)
     : `${degradedBanner(state)}<article class="WhReadme">${renderMarkdown(mod.readme || t("这个模块没有附带说明。", "This mod ships no readme."))}</article>`;
 
-  return shell(`<div class="WhHead">${backButton(t("返回模块列表", "Back to modules"), "detail")}</div>
+  const backLabel = state?.detailOrigin === "home"
+    ? t("返回首页", "Back to home")
+    : state?.detailOrigin === "store"
+      ? t("返回模块商城", "Back to store")
+      : t("返回模块列表", "Back to modules");
+  return shell(`<div class="WhHead">${backButton(backLabel, "detail")}</div>
     ${mod ? detailHeader(state, mod) : ""}
     <nav class="WhTabs" role="tablist">${TABS.map(([id, label]) =>
       `<button type="button" class="WhTab${active === id ? " is-active" : ""}" role="tab" aria-selected="${active === id}" data-wh-tab="${id}">${h(label)}</button>`).join("")}</nav>

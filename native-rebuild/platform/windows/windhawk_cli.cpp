@@ -1,9 +1,15 @@
 #include "platform/windows/windhawk_cli.h"
 
 #include "platform/windows/text_util.h"
+#include "platform/windows/diagnostics/runtime_log.h"
 
 #include <windows.h>
+#include <shellapi.h>
+#include <tlhelp32.h>
 #include <winhttp.h>
+#include <algorithm>
+#include <cctype>
+#include <cwctype>
 #include <fstream>
 #include <functional>
 #include <stdlib.h>
@@ -111,7 +117,11 @@ std::string RunWindhawkCli(const std::string& arguments, unsigned timeoutMs) {
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
     CloseHandle(readEnd);
-    if (exitCode != 0 && output.empty()) return {};
+    if (exitCode != 0) {
+        diag::Log("engine-cli", "command failed exit=" + std::to_string(exitCode) +
+            " args=" + arguments + " output=" + output);
+        return {};
+    }
     return output;
 }
 
@@ -386,6 +396,347 @@ bool WaitForServiceState(SC_HANDLE service, DWORD wanted, unsigned timeoutMs) {
 
 }  // namespace
 
+// 内核默认会把 windhawk.dll 注入到每一个新进程，包括 Nova 自己：模块的设计前提
+// 是跑在目标程序里，进了 shell 进程就会在启动阶段直接访问空指针，日志一行都留不下。
+// 所以每次拉起内核前，把 shell 的可执行名补进每个模块的自定义排除表。
+namespace {
+
+std::wstring ShellExecutableName() {
+    std::vector<wchar_t> buffer(MAX_PATH);
+    for (;;) {
+        const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (length == 0) return {};
+        if (length < buffer.size()) {
+            const std::wstring path(buffer.data(), length);
+            const auto slash = path.find_last_of(L'\\');
+            return slash == std::wstring::npos ? path : path.substr(slash + 1);
+        }
+        buffer.resize(buffer.size() * 2);
+    }
+}
+
+// windhawk.ini 的 [Storage] RegistryKey 决定模块记录放在哪；读不到就用默认值。
+// 这份 ini 和 windhawk-cli.exe 同在 engine 子目录，不在主程序目录；RegistryKey
+// 的值还可能带 HKLM\ / HKEY_LOCAL_MACHINE\ 前缀，而 RegOpenKeyExW 的第二参数
+// 只能是相对于已传入 HKEY 的子键路径，两种写法都必须先规整。
+std::wstring ModsRegistryPath() {
+    const std::wstring ini = ModuleDirectory() + L"\\engine\\windhawk.ini";
+    std::ifstream stream(ini, std::ios::binary);
+    std::string line;
+    if (stream) {
+        while (std::getline(stream, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.rfind("RegistryKey=", 0) == 0) {
+                std::string value = line.substr(12);
+                while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) value.erase(value.begin());
+                while (!value.empty() && (value.back() == ' ' || value.back() == '\t')) value.pop_back();
+                std::wstring wide;
+                wide.reserve(value.size());
+                for (const char c : value) wide.push_back(static_cast<wchar_t>(static_cast<unsigned char>(c)));
+                for (const wchar_t* prefix : {L"HKEY_LOCAL_MACHINE\\", L"HKLM\\"}) {
+                    const size_t prefixLength = wcslen(prefix);
+                    if (wide.size() >= prefixLength &&
+                        CompareStringOrdinal(wide.data(), static_cast<int>(prefixLength),
+                            prefix, static_cast<int>(prefixLength), TRUE) == CSTR_EQUAL) {
+                        wide.erase(0, prefixLength);
+                        break;
+                    }
+                }
+                if (wide.empty()) break;
+                return wide + L"\\Engine\\Mods";
+            }
+        }
+    }
+    return L"SOFTWARE\\NovaEngine\\Engine\\Mods";
+}
+
+std::vector<std::wstring> Split(const std::wstring& value) {
+    std::vector<std::wstring> parts;
+    std::wstring current;
+    for (const wchar_t c : value) {
+        if (c == L'|') { if (!current.empty()) parts.push_back(current); current.clear(); }
+        else current.push_back(c);
+    }
+    if (!current.empty()) parts.push_back(current);
+    return parts;
+}
+
+bool Contains(const std::vector<std::wstring>& parts, const std::wstring& name) {
+    for (const auto& part : parts)
+        if (CompareStringOrdinal(part.c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL) return true;
+    return false;
+}
+
+bool IsWritable(HKEY root, const std::wstring& path) {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(root, path.c_str(), 0, KEY_READ | KEY_WRITE, &key) != ERROR_SUCCESS) return false;
+    RegCloseKey(key);
+    return true;
+}
+
+}  // namespace
+
+int EnsureShellExcludedFromInjection() {
+    const std::wstring shell = ShellExecutableName();
+    if (shell.empty()) return 0;
+    // 旧名字也一并排掉：改名前后装过的模块记录都还在。
+    std::vector<std::wstring> wanted{shell, L"LumeShell.exe", L"Nova.exe"};
+    const std::wstring root = ModsRegistryPath();
+    if (!IsWritable(HKEY_LOCAL_MACHINE, root)) return 0;
+    HKEY mods = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, root.c_str(), 0, KEY_READ | KEY_WRITE, &mods) != ERROR_SUCCESS)
+        return 0;
+    int changed = 0;
+    for (DWORD index = 0;; ++index) {
+        wchar_t name[512]{};
+        DWORD length = 512;
+        if (RegEnumKeyExW(mods, index, name, &length, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+        HKEY mod = nullptr;
+        if (RegOpenKeyExW(mods, name, 0, KEY_READ | KEY_WRITE, &mod) != ERROR_SUCCESS) continue;
+        DWORD bytes = 0;
+        DWORD type = 0;
+        std::wstring current;
+        // 先取长度再读，避免用户已有的排除表超过栈缓冲区时被清空。
+        if (RegQueryValueExW(mod, L"ExcludeCustom", nullptr, &type, nullptr, &bytes) == ERROR_SUCCESS &&
+            (type == REG_SZ || type == REG_EXPAND_SZ) && bytes >= sizeof(wchar_t)) {
+            std::vector<wchar_t> data(bytes / sizeof(wchar_t) + 1, L'\0');
+            if (RegQueryValueExW(mod, L"ExcludeCustom", nullptr, &type, reinterpret_cast<LPBYTE>(data.data()), &bytes) == ERROR_SUCCESS)
+                current.assign(data.data(), bytes / sizeof(wchar_t));
+        }
+        while (!current.empty() && current.back() == L'\0') current.pop_back();
+        auto parts = Split(current);
+        bool touched = false;
+        for (const auto& candidate : wanted) {
+            if (candidate.empty() || Contains(parts, candidate)) continue;
+            parts.push_back(candidate);
+            touched = true;
+        }
+        if (touched) {
+            std::wstring joined;
+            for (const auto& part : parts) {
+                if (!joined.empty()) joined.push_back(L'|');
+                joined += part;
+            }
+            if (RegSetValueExW(mod, L"ExcludeCustom", 0, REG_SZ, reinterpret_cast<const BYTE*>(joined.c_str()),
+                    static_cast<DWORD>((joined.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS)
+                ++changed;
+        }
+        RegCloseKey(mod);
+    }
+    RegCloseKey(mods);
+    return changed;
+}
+
+namespace {
+
+bool EqualsIgnoreCase(const std::string& left, const std::string& right) {
+    if (left.size() != right.size()) return false;
+    for (size_t i = 0; i < left.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(left[i])) !=
+            std::tolower(static_cast<unsigned char>(right[i]))) return false;
+    }
+    return true;
+}
+
+// CLI 的逗号分隔列表输出（如 engine.exclude）统一在这里切开。
+std::vector<std::string> SplitCsv(std::string value) {
+    std::vector<std::string> parts;
+    size_t begin = 0;
+    while (begin <= value.size()) {
+        const size_t comma = value.find(',', begin);
+        const std::string part = value.substr(begin, comma == std::string::npos
+            ? std::string::npos : comma - begin);
+        size_t first = part.find_first_not_of(" \t\r\n");
+        if (first != std::string::npos) {
+            const size_t last = part.find_last_not_of(" \t\r\n");
+            const std::string item = part.substr(first, last - first + 1);
+            if (!item.empty() && item != "<empty list>") parts.push_back(item);
+        }
+        if (comma == std::string::npos) break;
+        begin = comma + 1;
+    }
+    return parts;
+}
+
+}  // namespace
+
+// 引擎的全局进程排除表 engine.exclude 对所有模块生效（包括以后新装的），比逐
+// 模块的 ExcludeCustom 更稳：后者要直写 HKLM，标准 UAC 下的中完整性进程会失败。
+// CLI 经 SYSTEM 服务落盘；返回的 0 mods 只表示本轮没有新增逐模块排除项。
+bool EnsureGlobalEngineExclusion() {
+    const std::string shell = lume::text::Utf8(ShellExecutableName());
+    if (shell.empty()) return false;
+    std::string current = RunWindhawkCli("app settings get engine.exclude", 8000);
+    for (int attempt = 0; attempt < 20 && current.empty(); ++attempt) {
+        // SCM reports RUNNING before the engine RPC endpoint and its settings
+        // backend are ready. Keep startup ordered: exclusions must be confirmed
+        // before Nova creates WebView2 or any other injectable child process.
+        if (attempt) Sleep(150);
+        current = RunWindhawkCli("app settings get engine.exclude", 8000);
+    }
+    if (current.empty()) return false;
+    auto parts = SplitCsv(current);
+
+    // Nova 本体和它的 WebView2 进程都不能被通用模块注入；旧名字保留兼容。
+    bool changed = false;
+    for (const char* required : {"LumeShell.exe", "Nova.exe", "msedgewebview2.exe"}) {
+        bool found = false;
+        for (const auto& part : parts)
+            if (EqualsIgnoreCase(part, required)) { found = true; break; }
+        if (!found) {
+            parts.emplace_back(required);
+            changed = true;
+        }
+    }
+    if (!changed) return true;
+    std::string joined;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        if (i) joined += ", ";
+        joined += parts[i];
+    }
+    const std::string arguments = "app settings set engine.exclude " +
+        QuoteWindowsArgument(joined) + " --yes --confirm-app-restart";
+    if (RunWindhawkCli(arguments, 20000).empty()) return false;
+    const std::string verified = RunWindhawkCli("app settings get engine.exclude", 8000);
+    for (const char* required : {"LumeShell.exe", "Nova.exe", "msedgewebview2.exe"}) {
+        bool found = false;
+        for (const auto& part : SplitCsv(verified))
+            if (EqualsIgnoreCase(part, required)) { found = true; break; }
+        if (!found) return false;
+    }
+    return true;
+}
+
+namespace {
+
+// 读进程命令行（Win8.1+ 的 ProcessCommandLineInformation，PROCESS_QUERY_LIMITED_INFORMATION
+// 就够）。读不到返回空串。用它区分 windhawk.exe 的三种角色：-service（服务宿主）、
+// -tool-mod（工具助手）、无参（用户手动拉起的 UI）——只允许结束 -tool-mod。
+// 注意该信息类的约定：ProcessInformationLength 传的是调用方字符串缓冲的字节数
+// （UNICODE_STRING.MaximumLength），不是结构体大小；传错会返回 STATUS_INFO_LENGTH_MISMATCH。
+std::wstring ProcessCommandLine(HANDLE process) {
+    using NtQueryInformationProcessFn = LONG (NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+    static const auto query = reinterpret_cast<NtQueryInformationProcessFn>(
+        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess"));
+    if (!query) return {};
+    constexpr ULONG kProcessCommandLineInformation = 60;
+    wchar_t buffer[32000]{};
+    struct { USHORT Length; USHORT MaximumLength; PWSTR Buffer; } info{};
+    info.Buffer = buffer;
+    info.MaximumLength = static_cast<USHORT>(sizeof(buffer));
+    ULONG returned = 0;
+    if (query(process, kProcessCommandLineInformation, &info,
+            static_cast<ULONG>(info.MaximumLength), &returned) < 0) return {};
+    if (info.Length == 0 || info.Buffer == nullptr) return {};
+    return std::wstring(info.Buffer, info.Length / sizeof(wchar_t));
+}
+
+bool CommandLineHasFlag(const std::wstring& commandLine, const wchar_t* flag) {
+    // 命令行是 "path\windhawk.exe" -service ...，按 token 边界找，避免 -servicex 误命中。
+    const std::wstring needle = std::wstring(L" ") + flag;
+    const std::wstring padded = L" " + commandLine + L" ";
+    for (size_t pos = padded.find(needle); pos != std::wstring::npos;
+         pos = padded.find(needle, pos + 1)) {
+        const wchar_t next = padded[pos + needle.size()];
+        if (next == L' ' || next == L'"') return true;
+    }
+    return false;
+}
+
+// 判断一个进程是不是本引擎里“可以强杀”的那类：
+//   windhawk-mod.exe  → 引擎助手，杀；
+//   windhawk.exe      且命令行含 -tool-mod → 工具助手，杀；
+//   windhawk.exe      含 -service → 服务宿主，交给 SCM 优雅停止，这里不强杀
+//                     （强杀会让 SCM 状态与实际进程不一致）；
+//   windhawk.exe      无参（用户手动开的 UI）或命令行读不到 → 不动；
+//   windhawk-ui.exe 等其他 windhawk-* → UI/无关二进制，不动。
+bool IsEngineProcessToStop(const std::wstring& name, const std::wstring& commandLine) {
+    if (name == L"windhawk-mod.exe") return true;
+    if (name == L"windhawk.exe") {
+        if (commandLine.empty()) return false;  // 读不到就别冒险，宁可留给下次
+        return CommandLineHasFlag(commandLine, L"-tool-mod");
+    }
+    return false;
+}
+
+}  // namespace
+
+// 工具型 mod（-tool-mod）是 windhawk.exe 拉起的独立长驻进程，不属于 Windows
+// 服务；只停服务它们会继续活着，关闭 Nova 后任务栏和桌面效果还在跑。
+// 只碰本引擎目录（<module>\engine\）下的 windhawk-mod.exe 与 windhawk.exe(-service/
+// -tool-mod)；用户手动拉起的 UI（无参 windhawk.exe / windhawk-ui.exe）和别的安装
+// 一律不碰。服务宿主本身交给 SCM 停，这里不强杀。
+void StopEngineProcesses() {
+    const std::wstring directory = ModuleDirectory();
+    if (directory.empty()) return;
+    const std::wstring prefix = directory + L"\\engine\\";
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    if (Process32FirstW(snapshot, &entry)) {
+        do {
+            if (entry.th32ProcessID == GetCurrentProcessId()) continue;
+            std::wstring name(entry.szExeFile);
+            std::transform(name.begin(), name.end(), name.begin(), ::towlower);
+            if (name != L"windhawk.exe" && name != L"windhawk-mod.exe") continue;
+            HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+                FALSE, entry.th32ProcessID);
+            if (!process) continue;
+            std::wstring path(32768, L'\0');
+            DWORD length = static_cast<DWORD>(path.size());
+            if (QueryFullProcessImageNameW(process, 0, path.data(), &length)) {
+                path.resize(length);
+                if (path.size() > prefix.size() &&
+                    CompareStringOrdinal(path.data(), static_cast<int>(prefix.size()),
+                        prefix.data(), static_cast<int>(prefix.size()), TRUE) == CSTR_EQUAL) {
+                    if (IsEngineProcessToStop(name, ProcessCommandLine(process)))
+                        TerminateProcess(process, 0);
+                }
+            }
+            CloseHandle(process);
+        } while (Process32NextW(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+}
+
+void SuppressEngineInUseDialog() {
+    std::thread([] {
+        const std::wstring directory = ModuleDirectory();
+        if (directory.empty()) return;
+        std::wstring prefix = directory + L"\\";
+        for (;;) {
+            Sleep(2000);
+            EnumWindows([](HWND window, LPARAM parameter) -> BOOL {
+                if (!IsWindowVisible(window)) return TRUE;
+                wchar_t title[256]{};
+                GetWindowTextW(window, title, 256);
+                const bool inUse = wcsstr(title, L"模组任务使用中") != nullptr;
+                const bool tweaker = wcsstr(title, L"Explorer TreeItem Tweaker") != nullptr;
+                if (!inUse && !tweaker) return TRUE;
+                // 这个 mod 的“建议重启 Explorer”提示没有实际操作价值，直接当 Cancel 关掉。
+                if (tweaker) { PostMessageW(window, WM_CLOSE, 0, 0); return TRUE; }
+                DWORD pid = 0;
+                GetWindowThreadProcessId(window, &pid);
+                HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+                if (!process) return TRUE;
+                std::wstring path(32768, L'\0');
+                DWORD length = static_cast<DWORD>(path.size());
+                if (QueryFullProcessImageNameW(process, 0, path.data(), &length)) {
+                    path.resize(length);
+                    const auto& root = *reinterpret_cast<const std::wstring*>(parameter);
+                    if (path.size() > root.size() &&
+                        CompareStringOrdinal(path.data(), static_cast<int>(root.size()),
+                            root.data(), static_cast<int>(root.size()), TRUE) == CSTR_EQUAL)
+                        PostMessageW(window, WM_CLOSE, 0, 0);
+                }
+                CloseHandle(process);
+                return TRUE;
+            }, reinterpret_cast<LPARAM>(&prefix));
+        }
+    }).detach();
+}
+
 bool SetWindhawkEngineRunning(bool running) {
     const SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!manager) return false;
@@ -398,7 +749,8 @@ bool SetWindhawkEngineRunning(bool running) {
         if (QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO,
                 reinterpret_cast<LPBYTE>(&status), sizeof(status), &needed)) {
             const bool live = status.dwCurrentState == SERVICE_RUNNING ||
-                status.dwCurrentState == SERVICE_START_PENDING;
+                status.dwCurrentState == SERVICE_START_PENDING ||
+                status.dwCurrentState == SERVICE_STOP_PENDING;
             if (running) {
                 if (live) ok = true;
                 else ok = StartServiceW(service, 0, nullptr) != 0 &&
@@ -417,6 +769,91 @@ bool SetWindhawkEngineRunning(bool running) {
     }
     CloseServiceHandle(manager);
     return ok;
+}
+
+namespace {
+
+// 命令行里只要出现 "--engine-watchdog" 就认定是看门狗调用（避免畸形参数被当成
+// 普通启动、又拉起一个完整 Nova）。带合法 pid 时返回 true 并写入 parentPid。
+bool IsWatchdogInvocation(bool& validPid, DWORD& parentPid) {
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv) return false;
+    bool watchdog = false;
+    validPid = false;
+    for (int i = 1; i < argc; ++i) {
+        if (CompareStringOrdinal(argv[i], -1, L"--engine-watchdog", -1, TRUE) == CSTR_EQUAL) {
+            watchdog = true;
+            if (i + 1 < argc) {
+                parentPid = static_cast<DWORD>(_wcstoui64(argv[i + 1], nullptr, 10));
+                validPid = parentPid != 0;
+            }
+            break;
+        }
+    }
+    LocalFree(argv);
+    return watchdog;
+}
+
+}  // namespace
+
+bool AnotherNovaInstanceOwnsShell() {
+    HANDLE singleton = CreateMutexW(nullptr, FALSE, L"Local\\LumeNativeShell1021");
+    if (!singleton) return true;  // Fail closed: never stop an engine we cannot attribute.
+    const bool owned = GetLastError() == ERROR_ALREADY_EXISTS;
+    CloseHandle(singleton);
+    return owned;
+}
+
+int RunEngineWatchdogIfRequested() {
+    bool validPid = false;
+    DWORD parentPid = 0;
+    if (!IsWatchdogInvocation(validPid, parentPid)) return -1;
+    // pid 不合法时不做任何收尾，直接退出，免得把仍在运行的 Nova 的服务误停。
+    if (!validPid) return 0;
+    // 打开父进程句柄；拿到的是进程对象本身，不会被 PID 回收影响。父进程明明还在、
+    // 只是暂时拿不到句柄（访问被拒等）时，宁可不动服务直接退出，绝不误停。
+    HANDLE parent = nullptr;
+    for (int attempt = 0; attempt < 10 && !parent; ++attempt) {
+        parent = OpenProcess(SYNCHRONIZE, FALSE, parentPid);
+        if (parent) break;
+        if (GetLastError() == ERROR_INVALID_PARAMETER) {
+            // PID 已经不存在：父进程在我们打开前就没了，直接去收尾。
+            if (!AnotherNovaInstanceOwnsShell()) {
+                SetWindhawkEngineRunning(false);
+                StopEngineProcesses();
+            }
+            return 0;
+        }
+        Sleep(100);
+    }
+    if (!parent) return 0;
+    WaitForSingleObject(parent, INFINITE);
+    CloseHandle(parent);
+    // 主程序已经没了。先检查是否有新实例已经接管；有的话绝不能把新内核停掉。
+    if (!AnotherNovaInstanceOwnsShell()) {
+        SetWindhawkEngineRunning(false);
+        StopEngineProcesses();
+    }
+    return 0;
+}
+
+void StartEngineWatchdog() {
+    wchar_t path[32768]{};
+    if (!GetModuleFileNameW(nullptr, path, static_cast<DWORD>(ARRAYSIZE(path)))) return;
+    // 用同一个 exe 拉起分离的看门狗：不引入新二进制，也不需要改部署清单。
+    std::wstring command = L"\"" + std::wstring(path) + L"\" --engine-watchdog " +
+        std::to_wstring(GetCurrentProcessId());
+    std::vector<wchar_t> mutableCommand(command.begin(), command.end());
+    mutableCommand.push_back(L'\0');
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (CreateProcessW(path, mutableCommand.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+            nullptr, nullptr, &startup, &process)) {
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+    }
 }
 
 }  // namespace lume::platform::windows

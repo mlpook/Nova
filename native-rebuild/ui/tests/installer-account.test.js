@@ -7,8 +7,8 @@ const cmake=fs.readFileSync(new URL('../../tests/unit/CMakeLists.txt',import.met
 
 test('管理员安装的登录协议对普通使用者可见',()=>{
   assert.match(installer,/^PrivilegesRequired=admin$/m);
-  const registrations=installer.split(/\r?\n/).filter(line=>line.startsWith('Root:')&&line.includes('Software\\Classes\\lume'));
-  assert.equal(registrations.length,4);
+  const registrations=installer.split(/\r?\n/).filter(line=>line.startsWith('Root:')&&/Software\\Classes\\(lume|nova)/.test(line));
+  assert.equal(registrations.length,8);
   for(const registration of registrations) {
     assert.match(registration,/^Root: HKLM;/);
     assert.doesNotMatch(registration,/uninsdeletekey/i);
@@ -17,11 +17,14 @@ test('管理员安装的登录协议对普通使用者可见',()=>{
 });
 
 test('卸载仅清理仍属于当前安装目录的登录协议',()=>{
-  assert.match(installer,/RegQueryStringValue\(RootKey,\s*'Software\\Classes\\lume\\shell\\open\\command',\s*'',\s*ProtocolCommand\)/);
-  assert.match(installer,/if CompareText\(ProtocolCommand,\s*ExpectedProtocolCommand\) = 0 then\s+RegDeleteKeyIncludingSubkeys\(RootKey,\s*'Software\\Classes\\lume'\)/);
-  assert.ok(installer.includes(`ExpectedProtocolCommand := '"' + ExpandConstant('{app}\\LumeShell.exe') + '" --login-callback "%1"';`));
-  assert.match(installer,/RemoveOwnedLoginProtocol\(HKLM\)/);
-  assert.match(installer,/RemoveOwnedLoginProtocol\(HKCU\)/);
+  assert.match(installer,/ProtocolKey := 'Software\\Classes\\' \+ Protocol/);
+  assert.match(installer,/RegQueryStringValue\(RootKey,\s*ProtocolKey \+ '\\shell\\open\\command',\s*'',\s*ProtocolCommand\)/);
+  assert.match(installer,/if CompareText\(ProtocolCommand,\s*ExpectedProtocolCommand\) = 0 then\s+RegDeleteKeyIncludingSubkeys\(RootKey,\s*ProtocolKey\)/);
+  assert.ok(installer.includes(`ExpectedProtocolCommand := '"' + ExpandConstant('{app}\\Nova.exe') + '" --login-callback "%1"';`));
+  assert.match(installer,/RemoveOwnedLoginProtocol\(HKLM, 'lume'\)/);
+  assert.match(installer,/RemoveOwnedLoginProtocol\(HKLM, 'nova'\)/);
+  assert.match(installer,/RemoveOwnedLoginProtocol\(HKCU, 'lume'\)/);
+  assert.match(installer,/RemoveOwnedLoginProtocol\(HKCU, 'nova'\)/);
 });
 
 test('壁纸会话测试显式构建所需的播放器夹具',()=>{

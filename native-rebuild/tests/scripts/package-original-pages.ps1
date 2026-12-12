@@ -7,6 +7,7 @@
     [switch]$AllowDirtySource,
     [ValidateSet('Quick', 'Incremental', 'Full')][string]$VerificationMode = 'Incremental',
     [string]$OutputDirectory = 'H:\refactor\project',
+    [string]$EngineRoot = 'D:\lume\engine',
     [string]$NotificationIdentityPackage = '',
     [string]$CertificateThumbprint = '',
     [ValidateSet('CurrentUser','LocalMachine')][string]$CertificateStoreLocation = 'CurrentUser',
@@ -69,7 +70,7 @@ $packageRoot = Join-Path $repoRoot ('build-artifacts\native-rebuild\package-orig
 $stage = Join-Path $packageRoot 'stage'
 $outputRoot = Join-Path $packageRoot 'output'
 $extractRoot = Join-Path $packageRoot 'extracted'
-$outputName = 'LumeSetup-1.1.6.exe'
+$outputName = 'NovaSetup-1.1.6.exe'
 $output = Join-Path $OutputDirectory $outputName
 # LUME_ISCC / LUME_INNOUNP select other installs of Inno Setup 6 and innounp.
 $iscc = if ($env:LUME_ISCC) { $env:LUME_ISCC } else { Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe' }
@@ -308,7 +309,7 @@ foreach ($entry in (Get-Content -LiteralPath (Join-Path $packageRoot 'acceptance
     $probeHashes[$entry.target] = $entry.sha256
 }
 New-Item -ItemType Directory -Force -Path $stage, $outputRoot, $extractRoot, (Split-Path $output -Parent) | Out-Null
-$products = @('LumeLauncher.exe', 'LumeShell.exe', 'LumeMusicHost.exe', 'LumeIconHost.exe', 'LumeGlass.dll', 'LumeGlass.NOTICE',
+$products = @('LumeLauncher.exe', 'LumeShell.exe', 'Nova.exe', 'LumeMusicHost.exe', 'LumeIconHost.exe', 'LumeGlass.dll', 'LumeGlass.NOTICE',
   'WebView2Loader.dll', 'WebView2-LICENSE.txt', 'WebView2-NOTICE.txt',
   'LumeMinimizeHost32.exe', 'LumeMinimizeHost64.exe', 'LumeMinimizeHook32.dll', 'LumeMinimizeHook64.dll',
   'LumeMinimize.NOTICE.md', 'LumeMinimize.SOURCES.md')
@@ -555,7 +556,7 @@ if ($codeSigningEnabled) {
 }
 if ($notificationIdentityPackageHash) {
     Add-Content -LiteralPath (Join-Path $stage 'AcceptanceNotes.txt') -Value ("notification-identity-package-sha256=" + $notificationIdentityPackageHash) -Encoding utf8
-    Add-Content -LiteralPath (Join-Path $stage 'AcceptanceNotes.txt') -Value '安装器将在启动 Lume 前，以原登录用户验证并注册受信签名的通知身份包；Windows 通知访问权限仍需用户主动选择。签名包存在不代表已完成实际安装、升级和各用户授权验收。' -Encoding utf8
+    Add-Content -LiteralPath (Join-Path $stage 'AcceptanceNotes.txt') -Value '安装器将在启动 Nova 前，以原登录用户验证并注册受信签名的通知身份包；Windows 通知访问权限仍需用户主动选择。签名包存在不代表已完成实际安装、升级和各用户授权验收。' -Encoding utf8
 } else {
     Add-Content -LiteralPath (Join-Path $stage 'AcceptanceNotes.txt') -Value '本包只有通知身份元数据，未携带受信签名 MSIX，不会自动注册身份。面向普通用户的即时通知部署尚未就绪；本机开发身份实测不能作为所有用户秒接收的证据。现有桌面接收路径继续作为后备。' -Encoding utf8
 }
@@ -572,6 +573,56 @@ if ($WallpaperValidationOnly) {
 在线原生协议来源和相关许可见licenses/music-online；携带文本不代表正式发行许可审查已经完成。
 "@ -Encoding utf8
 }
+# Stage the bundled Windhawk engine from an explicit payload root and apply the
+# visible-brand patch to the staged copy only. The source engine is never modified.
+$engineToolsRoot = Join-Path $repoRoot 'native-rebuild\tools\windhawk'
+$brandScriptSource = Join-Path $engineToolsRoot 'brand_engine.py'
+$portableSetupSource = Join-Path $engineToolsRoot 'portable-setup.ps1'
+foreach ($required in @($brandScriptSource, $portableSetupSource)) {
+    if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing packaging input: $required" }
+}
+if ([string]::IsNullOrWhiteSpace($EngineRoot) -or -not (Test-Path -LiteralPath $EngineRoot -PathType Container)) {
+    throw "Missing engine payload root: '$EngineRoot'. Pass -EngineRoot <directory> containing windhawk.exe."
+}
+if (-not (Test-Path -LiteralPath (Join-Path $EngineRoot 'windhawk.exe') -PathType Leaf)) {
+    throw "Engine payload root has no windhawk.exe: $EngineRoot"
+}
+$engineStage = Join-Path $stage 'engine'
+New-Item -ItemType Directory -Force -Path $engineStage | Out-Null
+& robocopy.exe $EngineRoot $engineStage /E /MT:16 /R:1 /W:1 /NFL /NDL /NJH /NJS /NP `
+    /XF '*.before-branding' '*.stale-*' '*.bak' '*.bak2' '*.pyc' /XD '__pycache__' | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "Staged engine copy failed (robocopy $LASTEXITCODE)." }
+Copy-Item -LiteralPath $brandScriptSource -Destination (Join-Path $engineStage 'brand_engine.py') -Force
+Copy-Item -LiteralPath $portableSetupSource -Destination (Join-Path $engineStage 'portable-setup.ps1') -Force
+$pythonCommand = Get-Command python -ErrorAction Stop
+$brandScript = Join-Path $engineStage 'brand_engine.py'
+$brandTargets = [Collections.Generic.List[string]]::new()
+$brandTargets.Add((Join-Path $engineStage 'windhawk.exe'))
+foreach ($relativeMods in @('Data\Engine\Mods\64', 'Data\Engine\Mods\32')) {
+    $modsDirectory = Join-Path $engineStage $relativeMods
+    if (Test-Path -LiteralPath $modsDirectory -PathType Container) {
+        Get-ChildItem -LiteralPath $modsDirectory -Filter '*.dll' -File | ForEach-Object { $brandTargets.Add($_.FullName) }
+    }
+}
+$localeRoot = Join-Path $engineStage 'UI\resources\app\extensions\windhawk\webview\locales'
+if (Test-Path -LiteralPath $localeRoot -PathType Container) {
+    Get-ChildItem -LiteralPath $localeRoot -Filter 'translation.json' -File -Recurse | ForEach-Object { $brandTargets.Add($_.FullName) }
+}
+$brandRecords = [Collections.Generic.List[object]]::new()
+$previousNoBytecode = [Environment]::GetEnvironmentVariable('PYTHONDONTWRITEBYTECODE')
+try {
+    [Environment]::SetEnvironmentVariable('PYTHONDONTWRITEBYTECODE', '1')
+    foreach ($target in $brandTargets) {
+        if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { continue }
+        $brandOutput = & $pythonCommand.Source $brandScript $target 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "Staged engine branding failed for $target : $brandOutput" }
+        $brandRecords.Add([ordered]@{target = $target.Replace($stage + '\', ''); output = ($brandOutput -join ' ').Trim()})
+    }
+} finally {
+    [Environment]::SetEnvironmentVariable('PYTHONDONTWRITEBYTECODE', $previousNoBytecode)
+}
+$brandRecords | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $packageRoot 'engine-branding.json') -Encoding utf8
+Complete-PackagePhase 'engine-stage-and-branding'
 $iss = Join-Path $repoRoot 'native-rebuild\packaging\LumeSetup.iss'
 $icon = Join-Path $repoRoot 'native-rebuild\packaging\lume.ico'
 $shutdownHelper = Join-Path $releaseRoot 'LumeSetupShutdown.exe'
@@ -912,13 +963,13 @@ Complete-PackagePhase 'acceptance-probes'
 $previousHash = $null
 if (Test-Path -LiteralPath $output -PathType Leaf) {
     $previousHash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash
-    $previous = Join-Path $packageRoot 'previous-LumeSetup-1.1.6.exe'
+    $previous = Join-Path $packageRoot 'previous-NovaSetup-1.1.6.exe'
     Copy-Item -LiteralPath $output -Destination $previous
     if ((Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash -ne $previousHash) { throw 'Previous installer backup verification failed' }
 }
 foreach ($suffix in @('.sha256.txt', '.验收说明.txt')) {
     if (Test-Path -LiteralPath ($output + $suffix) -PathType Leaf) {
-        Copy-Item -LiteralPath ($output + $suffix) -Destination (Join-Path $packageRoot ('previous-LumeSetup-1.1.6.exe' + $suffix))
+        Copy-Item -LiteralPath ($output + $suffix) -Destination (Join-Path $packageRoot ('previous-NovaSetup-1.1.6.exe' + $suffix))
     }
 }
 # Prepare and verify on the destination volume, then replace the installer in

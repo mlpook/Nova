@@ -2,6 +2,7 @@
 // The mesh formula and classic scanline mapping retain the original defaults.
 // See NOTICE.md for source attribution and intentional lifecycle changes.
 #include "platform/windows/minimize_animation/minimize_animation_ipc.h"
+#include "platform/windows/minimize_animation/minimize_animation_process_filter.h"
 #include "platform/windows/lume_window_ids.h"
 #include <windows.h>
 #include "platform/windows/dock/dock_animation_targets.h"
@@ -992,8 +993,26 @@ void Shown(HWND hwnd,UINT message,WPARAM w,LPARAM parameter) {
         if (seen.size()<4096) seen.insert(hwnd);
     }
 }
+// The hooks are installed with targetThread == 0 for desktop-wide animation, so
+// this DLL is mapped into every GUI process of the session. Nova, the shell and
+// the WebView2 helpers must never run capture or genie work inside their own
+// message loops: doing so stalls the composed surface (black webview). The
+// answer is resolved once per process on first callback: the image name cannot
+// change for a live process, and DllMain stays free of this work.
+bool CurrentProcessExcludedFromHooks() {
+    static std::atomic<int> cached{0};  // 0 unknown, 1 excluded, 2 allowed
+    int state=cached.load(std::memory_order_acquire);
+    if (state!=0) return state==1;
+    wchar_t path[32768]{};
+    const DWORD length=GetModuleFileNameW(nullptr,path,static_cast<DWORD>(ARRAYSIZE(path)));
+    const bool excluded=length>0 && length<ARRAYSIZE(path) && IsHookExcludedProcessName(path);
+    state=excluded?1:2;
+    cached.store(state,std::memory_order_release);
+    return excluded;
+}
 }
 extern "C" __declspec(dllexport) LRESULT CALLBACK LumeMinimizeCbt(int code,WPARAM w,LPARAM l) {
+    if (CurrentProcessExcludedFromHooks()) return CallNextHookEx(nullptr,code,w,l);
     if (code==HCBT_MINMAX) {
         const auto hwnd=reinterpret_cast<HWND>(w);
         const auto command=ShowCommand(static_cast<std::uintptr_t>(l));
@@ -1031,9 +1050,34 @@ extern "C" __declspec(dllexport) LRESULT CALLBACK LumeMinimizeCbt(int code,WPARA
     return CallNextHookEx(nullptr,code,w,l);
 }
 extern "C" __declspec(dllexport) LRESULT CALLBACK LumeMinimizeShown(int code,WPARAM w,LPARAM l) {
+    if (CurrentProcessExcludedFromHooks()) return CallNextHookEx(nullptr,code,w,l);
     if (code>=0 && l) {
         const auto* message=reinterpret_cast<const CWPRETSTRUCT*>(l);
         try { Shown(message->hwnd,message->message,message->wParam,message->lParam); } catch (...) {}
     }
     return CallNextHookEx(nullptr,code,w,l);
+}
+// Refuse to stay loaded in processes that must never host the hook. The hooks
+// are desktop wide (targetThread == 0), so the loader maps this file into Nova,
+// the shell and every Chromium helper; merely returning early from the
+// callbacks is too late because the module's own initialization already ran on
+// top of those processes. Failing DLL_PROCESS_ATTACH makes the load fail and
+// keeps the image out of the process.
+//
+// This runs during loader lock with the module half initialized: plain Win32
+// only (no STL, no static locals, no shared memory, no threads, no logging).
+extern "C" BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID reserved) {
+    static_cast<void>(module);
+    static_cast<void>(reserved);
+    if (reason!=DLL_PROCESS_ATTACH) return TRUE;
+    wchar_t path[1024]{};
+    const DWORD length=GetModuleFileNameW(nullptr,path,static_cast<DWORD>(ARRAYSIZE(path)));
+    if (length==0 || length>=ARRAYSIZE(path)) return TRUE;
+    const wchar_t* name=path;
+    for (const wchar_t* cursor=path; *cursor; ++cursor)
+        if (*cursor==L'\\') name=cursor+1;
+    if (!lstrcmpiW(name,L"Nova.exe")) return FALSE;
+    if (!lstrcmpiW(name,L"LumeShell.exe")) return FALSE;
+    if (!lstrcmpiW(name,L"msedgewebview2.exe")) return FALSE;
+    return TRUE;
 }

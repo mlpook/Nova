@@ -27,7 +27,18 @@ Assert-LumeIdentityUserContext $registrationSid $registrationSession
 Assert-LumeIdentityUserContext $registrationSid $registrationSession (Get-LumeInteractiveUserSid $registrationSession)
 $identityConfig = Get-LumeIdentityConfig
 $installRoot = Get-LumeIdentityPath $InstallDirectory
-if (-not (Test-Path -LiteralPath (Join-Path $installRoot 'LumeShell.exe') -PathType Leaf)) { throw 'LumeShell.exe was not found in InstallDirectory.' }
+# Keep the registered Lume.Desktop.NotificationIdentity / LumeShell application
+# id unchanged, but accept an install directory that only ships the renamed shell.
+# Nova.exe is preferred; the legacy LumeShell.exe name remains a fallback so an
+# already registered identity keeps pointing at a valid external location.
+$shellExecutable = if (Test-Path -LiteralPath (Join-Path $installRoot 'Nova.exe') -PathType Leaf) {
+    'Nova.exe'
+} elseif (Test-Path -LiteralPath (Join-Path $installRoot 'LumeShell.exe') -PathType Leaf) {
+    'LumeShell.exe'
+} else {
+    throw 'Neither Nova.exe nor LumeShell.exe was found in InstallDirectory.'
+}
+Write-RegistrationLog ('Using shell executable for identity external location: ' + $shellExecutable)
 $signedPackage = $null
 $phase = 'signature-and-manifest'
 if (-not $DevelopmentRegistration) { $signedPackage = Assert-LumeSignedIdentityPackage $IdentityPackagePath $identityConfig }

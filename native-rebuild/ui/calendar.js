@@ -42,7 +42,7 @@ export function calendarPage(state,tab='settings') {
     settingsGroup(colorControl('panelColor',t('组件颜色','Component color'),p.panelColor??'#2c2c2e',disabled)+
     colorControl('textColor',t('文字颜色','Text color'),p.textColor,disabled)+colorControl('highlightColor',t('强调颜色','Accent color'),p.highlightColor,disabled),t('颜色','Colors'))+
     settingsReset('calendar-reset',disabled,{currentStyle:true}) :
-    `<div class="settings-details"><h3>${t('功能说明','About this widget')}</h3><p>${description}</p><p>${t('组件可独立启用，桌面位置随拖拽保存。退出 Nova 时，组件会一同关闭。','Enable the widget independently. Its position is saved when dragged. The widget closes when you exit Lume.')}</p>${note}</div>`;
+    `<div class="settings-details"><h3>${t('功能说明','About this widget')}</h3><p>${description}</p><p>${t('组件可独立启用，桌面位置随拖拽保存。退出 Nova 时，组件会一同关闭。','Enable the widget independently. Its position is saved when dragged. The widget closes when you exit Nova.')}</p>${note}</div>`;
   return settingsFrame({title:t('日历','Calendar'),description,tab,body,status:calendarStatus(state),error:state.calendarStatus==='error',scope:'calendar'});
 }
 export function syncCalendarControls(root,state) {

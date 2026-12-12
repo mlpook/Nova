@@ -21,7 +21,7 @@ function Assert-LumeIdentityConfig($Config) {
     if ($Config.name -cne 'Lume.Desktop.NotificationIdentity' -or $Config.applicationId -cne 'LumeShell' -or
         $Config.publisher -isnot [string] -or [string]::IsNullOrWhiteSpace($Config.publisher) -or
         $Config.publisher.Length -gt 2048 -or $Config.publisher -match '[\x00-\x1f]' -or
-        $Config.version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw 'Invalid Lume notification identity metadata.' }
+        $Config.version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw 'Invalid Nova notification identity metadata.' }
     $parsedVersion = [version]$Config.version
     if ($parsedVersion.Major -gt 65535 -or $parsedVersion.Minor -gt 65535 -or $parsedVersion.Build -gt 65535 -or
         $parsedVersion.Revision -gt 65535) { throw 'Identity version exceeds the MSIX version field bounds.' }

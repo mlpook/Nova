@@ -5,7 +5,7 @@
 #error OutputDir must be supplied by package-original-pages.ps1
 #endif
 #ifndef OutputBaseFilename
-#define OutputBaseFilename "LumeSetup-1.1.6"
+#define OutputBaseFilename "NovaSetup-1.1.6"
 #endif
 #ifndef IconFile
 #error IconFile must be supplied by package-original-pages.ps1
@@ -37,22 +37,22 @@ SignedUninstallerDir={#SignedUninstallerDirectory}
 SignToolRetryCount=1
 #endif
 AppId={{8B29B016-65A4-4F35-8F0A-F6D7B9C10101}
-AppName=Lume
+AppName=Nova
 AppVersion=1.1.6
-AppPublisher=Lume
-AppPublisherURL=https://lumedesktop.com/
-AppSupportURL=https://lumedesktop.com/
-AppUpdatesURL=https://lumedesktop.com/
-DefaultDirName=D:\lume
+AppPublisher=Nova
+AppPublisherURL=
+AppSupportURL=
+AppUpdatesURL=
+DefaultDirName=D:\Nova
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
 UninstallLogMode=overwrite
-DefaultGroupName=Lume
+DefaultGroupName=Nova
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
 SetupIconFile={#IconFile}
-UninstallDisplayIcon={app}\LumeShell.exe
+UninstallDisplayIcon={app}\Nova.exe
 Compression=lzma2/ultra64
 SolidCompression=yes
 #ifdef LumeParallelCompression
@@ -75,16 +75,16 @@ RestartApplications=no
 LanguageDetectionMethod=uilanguage
 ShowLanguageDialog=yes
 VersionInfoVersion=1.1.6
-VersionInfoCompany=Lume
-VersionInfoDescription=Lume Setup
-VersionInfoProductName=Lume
+VersionInfoCompany=Nova
+VersionInfoDescription=Nova Setup
+VersionInfoProductName=Nova
 VersionInfoProductVersion=1.1.6
 
 [Languages]
 Name: "chinesesimp"; MessagesFile: "{#SourcePath}\installer-languages\ChineseSimplified.isl"
 
 [Dirs]
-; Downloaded wallpapers live beside the program. Lume runs as the signed-in user,
+; Downloaded wallpapers live beside the program. Nova runs as the signed-in user,
 ; so that user must be able to write here; uninstalling keeps the library.
 Name: "{app}\Wallpapers"; Permissions: users-modify; Flags: uninsneveruninstall
 ; Account, to-dos, music library and settings live here by default. Same rule:
@@ -95,7 +95,10 @@ Name: "{app}\Data"; Permissions: users-modify; Flags: uninsneveruninstall
 Source: "{#ShutdownHelperFile}"; DestDir: "{tmp}"; DestName: "LumeSetupShutdown.exe"; Flags: dontcopy
 Source: "{#WebView2RuntimeInstallerFile}"; DestDir: "{tmp}"; DestName: "MicrosoftEdgeWebView2Setup.exe"; Flags: dontcopy
 Source: "{#SourceDir}\LumeLauncher.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\LumeShell.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\Nova.exe"; DestDir: "{app}"; Flags: ignoreversion
+; The branded engine and its helper scripts must exist before identity
+; registration and before ANY [Run] entry. Staged by package-original-pages.ps1.
+Source: "{#SourceDir}\engine\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs createallsubdirs
 #if DirExists(SourceDir + "\notification-identity")
 ; A signed identity is registered for the original user before launch.
 Source: "{#SourceDir}\notification-identity\*"; DestDir: "{app}\notification-identity"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -143,8 +146,9 @@ Source: "{#SourceDir}\WebView2-LICENSE.txt"; DestDir: "{app}"; Flags: ignorevers
 Source: "{#SourceDir}\WebView2-NOTICE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\ui-recovery\*"; DestDir: "{app}\ui-recovery"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Finish both UI verification and identity registration before ANY [Run] entry.
-; ssPostInstall is too late for the silent-update Run entry.
+; Engine is already on disk at this point. Finish UI verification and identity
+; registration before ANY [Run] entry; ssPostInstall is too late for the
+; silent-update Run entry.
 Source: "{#SourceDir}\ui-integrity.stamp"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: PrepareInstalledLume
 #endif
 
@@ -152,22 +156,26 @@ Source: "{#SourceDir}\ui-integrity.stamp"; DestDir: "{app}"; Flags: ignoreversio
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加快捷方式："
 
 [Registry]
-Root: HKLM; Subkey: "Software\Classes\lume"; ValueType: string; ValueName: ""; ValueData: "URL:Lume"
+Root: HKLM; Subkey: "Software\Classes\lume"; ValueType: string; ValueName: ""; ValueData: "URL:Nova"
 Root: HKLM; Subkey: "Software\Classes\lume"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKLM; Subkey: "Software\Classes\lume\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\LumeShell.exe,0"
-Root: HKLM; Subkey: "Software\Classes\lume\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\LumeShell.exe"" --login-callback ""%1"""
+Root: HKLM; Subkey: "Software\Classes\lume\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Nova.exe,0"
+Root: HKLM; Subkey: "Software\Classes\lume\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Nova.exe"" --login-callback ""%1"""
+Root: HKLM; Subkey: "Software\Classes\nova"; ValueType: string; ValueName: ""; ValueData: "URL:Nova"
+Root: HKLM; Subkey: "Software\Classes\nova"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKLM; Subkey: "Software\Classes\nova\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Nova.exe,0"
+Root: HKLM; Subkey: "Software\Classes\nova\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Nova.exe"" --login-callback ""%1"""
 
 [UninstallDelete]
 ; Hook DLLs moved aside during an update while another process still had them loaded.
 Type: files; Name: "{app}\LumeMinimizeHook*.dll.*.old"
 
 [Icons]
-Name: "{group}\Lume"; Filename: "{app}\LumeShell.exe"; WorkingDir: "{app}"; IconFilename: "{app}\LumeShell.exe"
-Name: "{autodesktop}\Lume"; Filename: "{app}\LumeShell.exe"; WorkingDir: "{app}"; IconFilename: "{app}\LumeShell.exe"; Tasks: desktopicon
+Name: "{group}\Nova"; Filename: "{app}\Nova.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Nova.exe"
+Name: "{autodesktop}\Nova"; Filename: "{app}\Nova.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Nova.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\LumeShell.exe"; Description: "运行 Lume"; Flags: postinstall nowait skipifsilent; Check: IsVerifiedLumeStart
-Filename: "{app}\LumeShell.exe"; Flags: nowait skipifnotsilent runasoriginaluser; Check: IsVerifiedLumeUpdate
+Filename: "{app}\Nova.exe"; Description: "运行 Nova"; Flags: postinstall nowait skipifsilent; Check: IsVerifiedLumeStart
+Filename: "{app}\Nova.exe"; Flags: nowait skipifnotsilent runasoriginaluser; Check: IsVerifiedLumeUpdate
 
 [Code]
 function IsLumeUpdate: Boolean;
@@ -201,7 +209,7 @@ begin
   #ifdef SignedNotificationIdentity
   PackageFile := ExpandConstant('{app}\notification-identity\Lume.NotificationIdentity.msix');
   if CompareText(GetSHA256OfFile(PackageFile), '{#NotificationIdentityPackageSha256}') <> 0 then
-    RaiseException('通知身份安装文件校验失败，Lume 尚未启动。请重新下载安装包。');
+    RaiseException('通知身份安装文件校验失败，Nova 尚未启动。请重新下载安装包。');
   Log('Registering the verified signed notification identity as the original user before Shell launch.');
   if not ExecAsOriginalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' +
@@ -215,7 +223,7 @@ begin
   Log('Signed notification identity registration result: ' + IntToStr(ResultCode));
   if ResultCode <> 0 then
   begin
-    Log('Notification identity unavailable. Continuing with desktop fallback. See %LOCALAPPDATA%\Lume\Logs\notification-identity-install.log for registration details.');
+    Log('Notification identity unavailable. Continuing with desktop fallback. See %LOCALAPPDATA%\Nova\Logs\notification-identity-install.log for registration details.');
     Exit;
   end;
   Log('notification-identity=signed-auto-registration; original-user registration completed before launch.');
@@ -232,16 +240,18 @@ begin
   InstallPreparedForLaunch := True;
 end;
 
-procedure RemoveOwnedLoginProtocol(RootKey: Integer);
+procedure RemoveOwnedLoginProtocol(RootKey: Integer; const Protocol: String);
 var
   ProtocolCommand: String;
   ExpectedProtocolCommand: String;
+  ProtocolKey: String;
 begin
-  ExpectedProtocolCommand := '"' + ExpandConstant('{app}\LumeShell.exe') + '" --login-callback "%1"';
-  if RegQueryStringValue(RootKey, 'Software\Classes\lume\shell\open\command', '', ProtocolCommand) then
+  ExpectedProtocolCommand := '"' + ExpandConstant('{app}\Nova.exe') + '" --login-callback "%1"';
+  ProtocolKey := 'Software\Classes\' + Protocol;
+  if RegQueryStringValue(RootKey, ProtocolKey + '\shell\open\command', '', ProtocolCommand) then
   begin
     if CompareText(ProtocolCommand, ExpectedProtocolCommand) = 0 then
-      RegDeleteKeyIncludingSubkeys(RootKey, 'Software\Classes\lume');
+      RegDeleteKeyIncludingSubkeys(RootKey, ProtocolKey);
   end;
 end;
 
@@ -313,11 +323,13 @@ begin
       else if ResultCode <> 0 then
         Log('Optional notification identity cleanup did not complete; preserved unmatched registrations.');
     end;
-    RemoveOwnedLoginProtocol(HKLM);
-    RemoveOwnedLoginProtocol(HKCU);
+    RemoveOwnedLoginProtocol(HKLM, 'lume');
+    RemoveOwnedLoginProtocol(HKLM, 'nova');
+    RemoveOwnedLoginProtocol(HKCU, 'lume');
+    RemoveOwnedLoginProtocol(HKCU, 'nova');
     if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Lume', RunCommand) then
     begin
-      if CompareText(RunCommand, '"' + ExpandConstant('{app}\LumeShell.exe') + '" --tray-only') = 0 then
+      if CompareText(RunCommand, '"' + ExpandConstant('{app}\Nova.exe') + '" --tray-only') = 0 then
         RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Lume');
     end;
     { The logon task Lume keeps beside the Run entry (startup_task.cpp). }
