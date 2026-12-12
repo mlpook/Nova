@@ -35,6 +35,10 @@
   --lg-r-pill: 999px;
   --lg-spring: cubic-bezier(0.32, 0.72, 0, 1);
   --lg-snap: cubic-bezier(0.2, 0.9, 0.1, 1);
+  /* Overshoots past the target and settles back -- the little "boing" iOS gives
+     an icon under the pointer. Without the overshoot a hover just looks like a
+     zoom, which is why the first pass read as dead. */
+  --lg-bounce: cubic-bezier(0.34, 1.62, 0.64, 1);
 
   /* --- type -------------------------------------------------------------- */
   --lg-text: rgba(255, 255, 255, 0.94);
@@ -257,6 +261,119 @@ button:disabled {
   backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
 }
 .cc-detail-head .cc-icon:hover { border-color: var(--lg-rim-strong); color: #fff; }
+
+/* The title-bar back arrow is a 46x35 transparent cell, so it has no body at all:
+   the circle is drawn underneath the glyph and the cell keeps its size, which is
+   what the title bar's flex row is built around. */
+.settings-side-nav__back {
+  position: relative;
+  color: var(--lg-text);
+  background: transparent;
+}
+.settings-side-nav__back:hover {
+  background: transparent;
+}
+.settings-side-nav__back::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 32px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+  background-image: linear-gradient(180deg, var(--lg-body-top) 0%, var(--lg-body-bottom) 100%);
+  background-color: var(--lg-tint);
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    0 4px 14px -8px rgba(0, 0, 0, 0.75);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  transition:
+    border-color 0.2s var(--lg-snap),
+    background-image 0.2s var(--lg-snap),
+    box-shadow 0.2s var(--lg-snap),
+    transform 0.28s var(--lg-spring);
+  z-index: 0;
+  pointer-events: none;
+}
+.settings-side-nav__back > * {
+  position: relative;
+  z-index: 1;
+}
+.settings-side-nav__back:hover::before {
+  border-color: var(--lg-rim-strong);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.09) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 8px 20px -10px rgba(0, 0, 0, 0.8);
+  transform: translate(-50%, -50%) scale(1.06);
+}
+.settings-side-nav__back:active::before {
+  transform: translate(-50%, -50%) scale(0.92);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.settings-side-nav__back:active > * {
+  transform: translateX(-1px);
+}
+
+/* The selected rail row used to be a flat saturated fill -- the one surface in this
+   window that read as paint rather than glass, and the thing that made the whole
+   sidebar look non-native. It keeps the accent hue but becomes a lit pane. */
+:is(.settings-side-nav__links button[aria-selected="true"],
+    .application-settings__nav .settings-side-nav__links button.active) {
+  border-color: rgba(150, 200, 255, 0.55);
+  background-image: linear-gradient(
+    180deg,
+    rgba(96, 168, 255, 0.60) 0%,
+    rgba(10, 118, 240, 0.42) 100%
+  );
+  background-color: transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.46),
+    0 8px 20px -14px rgba(10, 110, 240, 0.95);
+}
+
+/* --------------------------------------------------------- icons come alive */
+/* iOS gives every glyph a little weight when you point at it: a short lift and a
+   breath of scale on a spring, and it settles back when you leave. The spring is
+   the overshooting one on purpose -- see --lg-bounce above. */
+:where(.lume-ui-icon, .tb-icon, .island-expanded-icon, .wallpaper-icon-action,
+    .cc-icon svg, .settings-side-nav__links svg) {
+  transition: transform 0.34s var(--lg-bounce);
+  will-change: transform;
+}
+/* Glyphs that live *inside* something clickable ride that parent's hover. */
+:where(button, a, .Card, .WallpaperCard, .wallpaper-card, .WhStoreRow,
+    .cc-tile, .tb-card, .WhModuleRow, .settings-side-nav__links li):hover
+  :where(.lume-ui-icon, .island-expanded-icon, .wallpaper-icon-action) {
+  transform: translateY(-2px) scale(1.14);
+}
+/* The side rail tilts a touch as well: a straight scale reads as a zoom, the tilt
+   is what makes it look like the icon noticed you. lumeIcon() emits <img>, not
+   <svg>, so both have to be listed here. */
+.settings-side-nav__links button:hover :is(.lume-ui-icon, svg) {
+  transform: translateY(-2px) scale(1.16) rotate(-5deg);
+}
+.settings-side-nav__links button:active :is(.lume-ui-icon, svg) {
+  transform: translateY(0) scale(0.90) rotate(0deg);
+}
+/* .tb-icon and .NavigationBackButton *are* buttons, so a descendant selector can
+   never reach them -- they need their own rule. */
+:is(.tb-icon, .NavigationBackButton, .cc-icon, .lume-icon-button):hover {
+  transform: translateY(-1px) scale(1.08);
+}
+:is(.tb-icon, .NavigationBackButton, .cc-icon, .lume-icon-button):active {
+  transform: translateY(0) scale(0.92);
+}
+.NavigationBackButton:hover:not(:disabled) svg {
+  transform: translateX(-1.5px) scale(1.04);
+}
+:where(button, a, .Card, .wallpaper-card, .cc-tile, .tb-card):active
+  :where(.lume-ui-icon, .tb-icon, .island-expanded-icon) {
+  transform: translateY(0) scale(0.94);
+}
 
 /* Primary: accent-filled glass, used for the one committing action on a page. */:is(.lume-modal__button--primary, .WhPrimary, .wallpaper-retry, .cc-button--primary) {
   border: 1px solid rgba(120, 190, 255, 0.55);
