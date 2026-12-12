@@ -194,8 +194,71 @@ button:disabled {
   transform: translateX(6%) scale(1.06);
 }
 
-/* Primary: accent-filled glass, used for the one committing action on a page. */
-:is(.lume-modal__button--primary, .WhPrimary, .wallpaper-retry, .cc-button--primary) {
+/* ------------------------------------------------------------- back button */
+/* The stock rule fills the circle with 20% black, which vanishes on a dark shell:
+   the arrow ends up looking like a bare glyph glued to the wordmark. Same 48px
+   footprint (the surrounding layouts depend on it), but real glass. */
+.NavigationBackButton {
+  position: relative;
+  border: 1px solid var(--lg-rim);
+  border-radius: 50%;
+  color: var(--lg-text);
+  background-image: linear-gradient(180deg, var(--lg-body-top) 0%, var(--lg-body-bottom) 100%);
+  background-color: var(--lg-tint);
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.07),
+    0 10px 22px -14px rgba(0, 0, 0, 0.75);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  transition:
+    color 0.2s var(--lg-snap),
+    border-color 0.2s var(--lg-snap),
+    box-shadow 0.2s var(--lg-snap),
+    transform 0.24s var(--lg-spring);
+}
+.NavigationBackButton svg {
+  width: 17px;
+  height: 17px;
+  transition: transform 0.24s var(--lg-spring);
+}
+.NavigationBackButton:hover:not(:disabled),
+.NavigationBackButton:focus-visible:not(:disabled) {
+  border-color: var(--lg-rim-strong);
+  color: #fff;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 28px -16px rgba(0, 0, 0, 0.8);
+}
+/* The arrow leans into the direction it goes: one pixel, which is the whole
+   difference between a picture of a button and a button. */
+.NavigationBackButton:hover:not(:disabled) svg { transform: translateX(-1.5px); }
+.NavigationBackButton:active:not(:disabled) {
+  transform: scale(0.94);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.45),
+    0 4px 12px -10px rgba(0, 0, 0, 0.6);
+}
+
+/* The control centre paints the same bare glyph in a square; keep the family
+   consistent, but only in the detail header (the slider uses .cc-icon too). */
+.cc-detail-head .cc-icon {
+  border: 1px solid var(--lg-rim);
+  border-radius: 50%;
+  color: var(--lg-text);
+  background-image: linear-gradient(180deg, var(--lg-body-top) 0%, var(--lg-body-bottom) 100%);
+  background-color: var(--lg-tint);
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    0 8px 18px -12px rgba(0, 0, 0, 0.7);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+}
+.cc-detail-head .cc-icon:hover { border-color: var(--lg-rim-strong); color: #fff; }
+
+/* Primary: accent-filled glass, used for the one committing action on a page. */:is(.lume-modal__button--primary, .WhPrimary, .wallpaper-retry, .cc-button--primary) {
   border: 1px solid rgba(120, 190, 255, 0.55);
   border-radius: var(--lg-r-pill);
   color: #fff;
