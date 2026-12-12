@@ -1,0 +1,35 @@
+build-artifacts/
+native-rebuild/build/
+native-rebuild/out/
+native-rebuild/.vs/
+native-rebuild/.cache/
+native-rebuild/music-runtime/node_modules/
+native-rebuild/music-runtime/dist/
+native-rebuild/music-runtime/runtime/
+LumeSetup-*.exe
+*.user
+*.suo
+*.log
+*.pfx
+*.p12
+.env
+.env.local
+
+# 本地备份与临时产物（不要提交）
+native-rebuild/ui.orig-backup/
+native-rebuild/ui.orig-backup*/
+*.bak
+*.orig
+*.rej
+~$*
+*.tmp
+
+# 构建产物
+native-rebuild/generated/
+native-rebuild/**/CMakeFiles/
+native-rebuild/**/CMakeCache.txt
+
+# Windhawk 模块下载缓存（运行时生成，不入库）
+*.wh.cpp
+cache/
+
