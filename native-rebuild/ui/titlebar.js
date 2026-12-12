@@ -4,6 +4,11 @@ import {syncSettingsControlBusy} from './settings-frame.js';
 import {localizeChinese} from './localization.js';
 const icon = (path) =>
   `<svg class="svg-inline--fa" viewBox="0 0 512 512" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
+/* Window controls draw as thin strokes on a 24 grid: the Segoe Fluent glyphs they
+   replaced were font shapes that sat heavy and square next to a round button. */
+const stroke = (d) =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const GEAR_STROKE = "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
 const labels={
   'zh-CN':{login:'登录',loginTitle:'登录 Nova',menu:'打开账户菜单',account:'Nova 账户菜单',user:'用户设置',logout:'退出登录',
     restoring:'正在恢复...',authorizing:'登录中...',cancel:'取消登录',working:'正在处理...',fallback:'Nova 用户',
@@ -42,15 +47,15 @@ export function mountTitlebar(host, bridge, unavailable=()=>{}, callbacks={}) {
     <div class="lume-titlebar__account-menu" data-lume-account-menu role="menu" hidden><div class="lume-titlebar__account-name" data-lume-account-name></div>
     <button type="button" class="lume-titlebar__account-command" role="menuitem" data-account-menu-action="settings" tabindex="-1"></button>
     <button type="button" class="lume-titlebar__account-command" role="menuitem" data-account-menu-action="logout" tabindex="-1"></button></div></div>
-    <button type="button" class="lume-titlebar__button lume-titlebar__launcher" data-titlebar-settings>${icon(GEAR_ICON_PATH)}</button>
+    <button type="button" class="lume-titlebar__button lume-titlebar__launcher" data-titlebar-settings>${stroke(GEAR_STROKE)}</button>
     <button type="button" class="lume-titlebar__button lume-titlebar__launcher" data-titlebar-music style="display:none">${icon(MUSIC_ICON_PATH)}</button>${[
-    ["minimize", "最小化", "\uE921"],
-    ["maximize", "全屏", "\uE922"],
-    ["close", "关闭", "\uE8BB"],
+    ["minimize", "最小化", "M5 12h14"],
+    ["maximize", "全屏", "M4 9V4h5M20 15v5h-5M15 4h5v5M9 20H4v-5"],
+    ["close", "关闭", "M7 7l10 10M17 7 7 17"],
   ]
     .map(
       ([action, label, glyph]) =>
-        `<button type="button" class="lume-titlebar__button lume-titlebar__window lume-titlebar__${action}" data-window="${action}" aria-label="${label}"><span class="lume-titlebar__window-glyph" aria-hidden="true">${glyph}</span></button>`,
+        `<button type="button" class="lume-titlebar__button lume-titlebar__window lume-titlebar__${action}" data-window="${action}" aria-label="${label}"><span class="lume-titlebar__window-glyph" aria-hidden="true">${stroke(glyph)}</span></button>`,
     )
     .join("")}</div></div>`;
   const root=host.firstElementChild,$=selector=>root.querySelector(selector);
@@ -115,7 +120,11 @@ export function mountTitlebar(host, bridge, unavailable=()=>{}, callbacks={}) {
     const launcher=$('[data-titlebar-music]'),launcherLabel=surface==='music'?t.wallpaper:t.music;
     launcher.innerHTML=icon(surface==='music'?WALLPAPER_ICON_PATH:MUSIC_ICON_PATH);
     launcher.title=launcherLabel;launcher.setAttribute('aria-label',launcherLabel);
-    $('[data-window="maximize"] span').textContent=fullscreen?'\uE923':'\uE922';
+    // These two used to be Segoe glyphs; the button now draws a stroke icon, so the
+    // fullscreen toggle has to swap the path instead of the character.
+    $('[data-window="maximize"] span').innerHTML=stroke(fullscreen
+      ? 'M9 4v5H4M15 20v-5h5M20 9h-5V4M4 15h5v5'
+      : 'M4 9V4h5M20 15v5h-5M15 4h5v5M9 20H4v-5');
     if(!p)closeMenu(menu.contains(doc.activeElement));
     visible();
   }

@@ -267,8 +267,14 @@ button:disabled {
    off a 13px font, which made it read at about half the size of the 48px back
    button used everywhere else in the app. Same scale now, and the cell is nudged
    up and left so the puck's centre lands exactly where it already was. */
+/* Kept in the flow on purpose. absolutely-positioned, this control anchors to the
+   settings root, which lands it on top of the Nova wordmark in the title bar --
+   that overlap is the "ugly back button" the whole restyle started from. In flow
+   it sits at the top of the rail; the negative bottom margin cancels the extra
+   height so the rail below does not shift. */
 .settings-side-nav__back {
   position: relative;
+  margin-bottom: 0;
   color: var(--lg-text);
   background: transparent;
 }
@@ -276,8 +282,8 @@ button:disabled {
   width: 54px;
   height: 54px;
   flex: 0 0 54px;
-  top: -9px;
-  left: 10px;
+  top: -6px;
+  left: 9px;
 }
 .settings-side-nav__back > svg {
   width: 20px;
@@ -386,6 +392,75 @@ button:disabled {
 :where(button, a, .Card, .wallpaper-card, .cc-tile, .tb-card):active
   :where(.lume-ui-icon, .tb-icon, .island-expanded-icon) {
   transform: translateY(0) scale(0.94);
+}
+
+/* ------------------------------------------------ titlebar window controls */
+/* These were Segoe Fluent Icons -- font glyphs in a 35px-tall strip with a flat
+   rectangular hover fill. Apple's window controls are discs: a soft round body
+   that takes the traffic-light colour the moment the pointer arrives. */
+[data-lume-shared-titlebar] .lume-titlebar__controls {
+  align-items: center;
+  gap: 2px;
+  padding-right: 7px;
+}
+[data-lume-shared-titlebar] :is(.lume-titlebar__window, .lume-titlebar__launcher) {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.075);
+  color: rgba(255, 255, 255, 0.78);
+  transition:
+    background-color 0.18s var(--lg-snap),
+    border-color 0.18s var(--lg-snap),
+    color 0.18s var(--lg-snap),
+    transform 0.3s var(--lg-bounce);
+}
+[data-lume-shared-titlebar] :is(.lume-titlebar__window, .lume-titlebar__launcher) svg {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.3s var(--lg-bounce);
+}
+[data-lume-shared-titlebar] :is(.lume-titlebar__window, .lume-titlebar__launcher):hover {
+  transform: translateY(-1px) scale(1.06);
+  border-color: rgba(255, 255, 255, 0.30);
+  background-color: rgba(255, 255, 255, 0.17);
+  color: #fff;
+}
+[data-lume-shared-titlebar] :is(.lume-titlebar__window, .lume-titlebar__launcher):hover svg {
+  transform: scale(1.08);
+}
+[data-lume-shared-titlebar] .lume-titlebar__window:active {
+  transform: scale(0.92);
+}
+/* The three colours are the whole point: they are what makes the row read as
+   macOS at a glance. The glyph flips to a dark tint so it stays legible. */
+[data-lume-shared-titlebar] .lume-titlebar__close:hover {
+  background-color: #ff5f57;
+  border-color: #ff5f57;
+  color: #4a0b06;
+}
+[data-lume-shared-titlebar] .lume-titlebar__minimize:hover {
+  background-color: #febc2e;
+  border-color: #febc2e;
+  color: #4a3400;
+}
+[data-lume-shared-titlebar] .lume-titlebar__maximize:hover {
+  background-color: #28c840;
+  border-color: #28c840;
+  color: #04340b;
+}
+[data-lume-shared-titlebar] .lume-titlebar__window-glyph {
+  display: grid;
+  place-items: center;
+  width: auto;
+  height: auto;
+  font-family: inherit;
 }
 
 /* Primary: accent-filled glass, used for the one committing action on a page. */:is(.lume-modal__button--primary, .WhPrimary, .wallpaper-retry, .cc-button--primary) {
