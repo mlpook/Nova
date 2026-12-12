@@ -1771,6 +1771,16 @@ input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus
   background:rgba(255,159,64,.12);border:1px solid rgba(255,159,64,.32);}
 .WhWarn strong{font-size:13px;font-weight:600;color:#ffb968;}
 .WhWarn span{opacity:.85;}
+.WhWarn code{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;opacity:.72;
+  word-break:break-word;margin-top:2px;}
+/* 详情页读不出记录时的失败块：说清原因，给一个重试按钮，别让人对着转圈等 */
+.WhFailed{display:flex;flex-direction:column;gap:9px;padding:20px 18px;border-radius:14px;
+  background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.09);}
+.WhFailed strong{font-size:14px;font-weight:600;}
+.WhFailed > span{font-size:12.5px;line-height:1.6;color:var(--wh-dim);}
+.WhFailed code{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--wh-dim);
+  word-break:break-word;padding:7px 9px;border-radius:9px;background:rgba(0,0,0,.28);}
+.WhFailedActions{display:flex;gap:8px;margin-top:2px;}
 /* 首页里的商城标题要退到品牌名之下，别和 h1 抢层级 */
 .WhEmbed .WhTitle{font-size:19px;font-weight:600;margin:0 0 4px;}
 .WhEmbed .WhHead{gap:12px;}

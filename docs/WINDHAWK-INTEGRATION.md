@@ -89,7 +89,7 @@ UI 目录会被 `cmake/StageUi.cmake` 全量 GLOB 进 `ui_integrity_manifest.h`�
 
 ```
 <程序目录>/
-├─ windhawk.ini                 # App 侧：Portable=1, AppDataPath=Data
+├─ windhawk.ini                 # App 侧：Portable=0, AppDataPath=Data
 ├─ Engine/2.0.0/
 │   ├─ engine.ini               # 引擎侧：AppDataPath=..\..\Data\Engine
 │   ├─ Compiler/                # 模块编译工具链
@@ -110,11 +110,32 @@ UI 目录会被 `cmake/StageUi.cmake` 全量 GLOB 进 `ui_integrity_manifest.h`�
    `system32`，相对路径会被解析到错误位置。
 
 2. **引擎侧保持 `Portable=0` + 注册表键**。模块的启用状态和每个模块的个性化设置
-   存在 `HKLM\SOFTWARE\Windhawk\Engine\Mods` 里，改成 `Portable=1` 会全部丢失。
+   存在 `HKLM\SOFTWARE\NovaEngine\Engine\Mods` 里，改成 `Portable=1` 会全部丢失。
    便携性靠 `AppDataPath` 保证就够了，两者不冲突。
 
-`windhawk.ini` 与 `engine.ini` 都是 **UTF-16 LE + BOM + CRLF**。用 UTF-8 写进去
-内核读不到，会退回到默认的 `%ProgramData%` 路径。
+3. **App 侧的 `windhawk.ini` 也必须是 `Portable=0`**（`AppDataPath=Data` 照旧用相对
+   路径）。写成 `Portable=1` 时，CLI 改从 ini 里找模块记录，`mod show` /
+   `mod config get` / `mod settings get` / `mod localize` 全部报
+   `Mod not installed`（退出码 4）—— 表现就是详情页一直转圈、设置项和注入范围空白，
+   而 `mod list` 却正常。这个组合曾被误当成「CLI 缺陷」，真正的原因是 `Portable=1`。
+
+4. **`Portable=0` 时应用设置存在注册表里，`Data/settings.ini` 不参与读取。**
+   托盘隐藏开关因此要两边都写：`HKLM\SOFTWARE\NovaEngine\Settings` 的
+   `HideTrayIcon=1`（DWORD）+ `Data/settings.ini` 的同名项。只写 ini 会看到托盘
+   又冒出两个图标。`portable-setup.ps1` 已经两处都处理。
+
+`engine.ini` 是 **UTF-16 LE + BOM + CRLF**；根 `windhawk.ini` 是 **UTF-8（无 BOM）**。
+写错编码内核读不到，会退回到默认的 `%ProgramData%` 路径。改之前先看原文件的
+前两个字节，按原编码写回。
+
+### 详情页读不到记录时
+
+CLI 的 `mod show` 会失败的两种情形：模块记录在注册表里缺失（源码还在、DLL 没了），
+或者保存的设置值过不了模块自己的 schema 校验（例如老版本存的
+`instance[0].radius` 类型不兼容）。后端在 `mod show` 返回空时会退到
+`mod list` + `repo show` 组装一份概要，并打上 `degraded:true`；前端据此显示
+「只能读到概要信息」的提示条，隐藏保存按钮，而不是永远停在「正在读取模块信息…」。
+两条路都拿不到时才回 `unavailable`，界面给出错误文本和「重试」按钮。
 
 ---
 

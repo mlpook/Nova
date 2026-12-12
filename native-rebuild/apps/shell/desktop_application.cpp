@@ -1171,18 +1171,64 @@ struct DesktopApplication::State {
     }
 
     // Runs the CLI and returns the payload with its envelope stripped. A null
-    // result means the call failed or the CLI reported success=false.
-    static nlohmann::json CliData(const std::string& arguments,unsigned timeoutMs) {
+    // result means the call failed or the CLI reported success=false; `error`
+    // keeps the CLI's own message so the UI can say why instead of spinning.
+    static nlohmann::json CliDataEx(const std::string& arguments,unsigned timeoutMs,std::string& error) {
         const std::string raw=lume::platform::windows::RunWindhawkCli(arguments,timeoutMs);
         const auto document=ParseCliOutput(raw);
-        if(document.is_discarded()||!document.is_object())return nullptr;
-        if(!document.value("success",false))return nullptr;
+        if(document.is_discarded()||!document.is_object()) {
+            if(error.empty()&&!raw.empty())error=raw.substr(0,400);
+            return nullptr;
+        }
+        if(!document.value("success",false)) {
+            if(const auto entry=document.find("error");entry!=document.end()&&entry->is_object()) {
+                error=entry->value("message",std::string());
+                const std::string code=entry->value("code",std::string());
+                if(!code.empty())error=code+": "+error;
+            }
+            if(error.empty())error="CLI reported failure";
+            return nullptr;
+        }
         if(const auto entry=document.find("data");entry!=document.end()&&entry->is_object())return *entry;
         return nullptr;
     }
 
+    static nlohmann::json CliData(const std::string& arguments,unsigned timeoutMs) {
+        std::string ignored;
+        return CliDataEx(arguments,timeoutMs,ignored);
+    }
+
+    // 程序所在目录（LumeShell.exe 旁边）。
+    static std::wstring InstallRoot() {
+        wchar_t buffer[MAX_PATH]{};
+        const DWORD length=GetModuleFileNameW(nullptr,buffer,MAX_PATH);
+        std::wstring path=length?std::wstring(buffer,length):std::wstring();
+        const auto slash=path.find_last_of(L"\\/");
+        return slash==std::wstring::npos?std::wstring(L"."):path.substr(0,slash);
+    }
+
+    // 模块源码在随程序分发的内核目录里，不再读系统 ProgramData。
     static std::wstring ModSourceFile(const std::string& id) {
-        return EnvironmentPath(L"ProgramData",L"\\Windhawk\\ModsSource\\")+Wide(id)+L".wh.cpp";
+        return InstallRoot()+L"\\engine\\Data\\ModsSource\\"+Wide(id)+L".wh.cpp";
+    }
+
+    // 从 `mod list` 里找一条记录。CLI 的 mod show / config / settings / localize
+    // 对「源码在 ModsSource、但没有被 CLI 认作已安装」的模块一律返回 not installed，
+    // 详情页只能退回到列表里的元数据。
+    static nlohmann::json FindModInList(const std::string& id) {
+        const auto data=CliData("--json mod list",60000);
+        if(data.is_null())return nullptr;
+        const auto mods=data.find("mods");
+        if(mods==data.end()||!mods->is_array())return nullptr;
+        std::string bare=id;
+        if(bare.rfind("local@",0)==0)bare=bare.substr(6);
+        for(const auto& item:*mods) {
+            if(!item.is_object())continue;
+            std::string cid=item.value("id",std::string());
+            if(cid.rfind("local@",0)==0)cid=cid.substr(6);
+            if(cid==bare)return item;
+        }
+        return nullptr;
     }
 
     // Scratch copy of a repository mod source, written before `mod install --file`.
@@ -1240,21 +1286,63 @@ struct DesktopApplication::State {
         PostWindhawkJson("mods","ready","",data);
     }
 
+    // 仓库记录能给详情页补上 README 和作者声明的注入范围；本地自装的模块在仓库里
+    // 没有条目，取不到就跳过，不影响其它字段。
+    static nlohmann::json RepoRecord(const std::string& id) {
+        std::string error;
+        return CliDataEx("--json repo show "+id,60000,error);
+    }
+
     // One round trip carries everything the detail page needs: metadata, README,
     // runtime settings, defaults, the mod's own config and its settings block.
     void PostWindhawkMod(const std::string& id) {
-        const auto mod=CliData("--json mod show "+id,60000);
-        if(mod.is_null()) {PostWindhawkJson("show","unavailable",id,nullptr);return;}
+        std::string error;
+        auto mod=CliDataEx("--json mod show "+id,60000,error);
+        bool degraded=false;
+        if(mod.is_null()) {
+            // 引擎读不出这条记录（CLI 版本缺陷、设置值解析失败）时退到「已安装列表
+            // + 仓库记录」，详情页照样有名字、版本、README 和源码，不再永远转圈。
+            const auto entry=FindModInList(id);
+            if(entry.is_null()) {
+                PostWindhawkJson("show","unavailable",id,
+                    error.empty()?nlohmann::json(nullptr):nlohmann::json{{"error",error}});
+                return;
+            }
+            degraded=true;
+            mod=nlohmann::json::object();
+            nlohmann::json meta=nlohmann::json::object();
+            for(const char* key:{"name","description","author","version"}) {
+                if(entry.contains(key)&&!entry[key].is_null())meta[key]=entry[key];
+            }
+            std::string bare=id;
+            if(bare.rfind("local@",0)==0)bare=bare.substr(6);
+            if(const auto repo=RepoRecord(bare);!repo.is_null()) {
+                if(const auto remote=repo.find("metadata");remote!=repo.end()&&remote->is_object()) {
+                    for(auto item=remote->begin();item!=remote->end();++item)
+                        if(!meta.contains(item.key()))meta[item.key()]=item.value();
+                }
+                if(const auto readme=repo.find("readme");readme!=repo.end()&&!readme->is_null())
+                    mod["readme"]=*readme;
+            }
+            mod["metadata"]=meta;
+            mod["id"]=id;
+            mod["config"]=entry.contains("config")&&entry["config"].is_object()
+                ?entry["config"]:nlohmann::json::object();
+            mod["degraded"]=true;
+            if(!error.empty())mod["degradedReason"]=error;
+        }
         nlohmann::json payload=mod;
-        if(const auto config=CliData("--json mod config get "+id,45000);
-            !config.is_null()&&config.contains("config"))payload["config"]=config["config"];
-        if(const auto settings=CliData("--json mod settings get "+id,45000);
-            !settings.is_null()&&settings.contains("settings"))payload["settings"]=settings["settings"];
-        if(const auto defaults=CliData("--json mod settings defaults "+id,45000);
-            !defaults.is_null()&&defaults.contains("settings"))payload["defaults"]=defaults["settings"];
-        if(const auto localized=CliData("--json mod localize "+id,60000);!localized.is_null()) {
-            if(const auto pending=localized.find("pending");pending!=localized.end()&&pending->is_array())
-                payload["pending"]=*pending;
+        if(!degraded) {
+            if(const auto config=CliData("--json mod config get "+id,45000);
+                !config.is_null()&&config.contains("config"))payload["config"]=config["config"];
+            if(const auto settings=CliData("--json mod settings get "+id,45000);
+                !settings.is_null()&&settings.contains("settings"))payload["settings"]=settings["settings"];
+            if(const auto defaults=CliData("--json mod settings defaults "+id,45000);
+                !defaults.is_null()&&defaults.contains("settings"))payload["defaults"]=defaults["settings"];
+            if(const auto localized=CliData("--json mod localize "+id,60000);!localized.is_null()) {
+                if(const auto pending=localized.find("pending");pending!=localized.end()&&pending->is_array())
+                    payload["pending"]=*pending;
+            }
         }
         // The settings declaration lives in the source; ship only that block so a
         // 100 KB mod does not push its whole source through the message channel.

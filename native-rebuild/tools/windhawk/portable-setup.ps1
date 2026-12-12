@@ -59,14 +59,29 @@ elseif ($engineText -match 'AppDataPath\s*=\s*(.+)') {
 
 $rootIni = Join-Path $root 'windhawk.ini'
 if (Test-Path -LiteralPath $rootIni) {
-    $rootText = Get-Content -LiteralPath $rootIni -Raw
+    # 按原文件的编码读写，避免把 UTF-16 的 ini 写成 UTF-8 或反过来。
+    $rootBytes = [System.IO.File]::ReadAllBytes($rootIni)
+    $isUtf16 = ($rootBytes.Length -ge 2 -and $rootBytes[0] -eq 0xFF -and $rootBytes[1] -eq 0xFE)
+    $iniEnc = if ($isUtf16) { [System.Text.UnicodeEncoding]::new($false, $true) } else { [System.Text.UTF8Encoding]::new($false) }
+    $rootText = $iniEnc.GetString($rootBytes)
+    $needFix = $false
+    # Portable=1 时 CLI 改从 ini 读模块记录，mod show / settings get / localize 一律
+    # 报 Mod not installed，详情页就没有设置值和注入范围。必须保持 Portable=0。
+    if ($rootText -match '(?m)^Portable\s*=\s*1\s*$') {
+        Warn 'windhawk.ini 是 Portable=1，CLI 会读不到模块记录，正在改回 Portable=0'
+        $rootText = $rootText -replace '(?m)^Portable\s*=.+$', 'Portable=0'
+        $needFix = $true
+    }
     if ($rootText -match '(?m)^AppDataPath\s*=\s*Data\s*$') { Ok 'windhawk.ini 使用相对路径 Data' }
     else {
         Warn 'windhawk.ini 的 AppDataPath 不是相对路径 Data，正在修正'
         $rootText = $rootText -replace '(?m)^AppDataPath\s*=.+$', 'AppDataPath=Data'
+        $needFix = $true
+    }
+    if ($needFix) {
         Copy-Item -LiteralPath $rootIni -Destination "$rootIni.before-fix" -Force
-        [System.IO.File]::WriteAllText($rootIni, $rootText, [System.Text.UnicodeEncoding]::new($false, $true))
-        Ok '已修正 windhawk.ini'
+        [System.IO.File]::WriteAllText($rootIni, $rootText, $iniEnc)
+        Ok '已修正 windhawk.ini（原文件另存为 windhawk.ini.before-fix）'
     }
 }
 
@@ -93,6 +108,23 @@ try {
     }
 }
 catch { Warn "写入 hideTrayIcon 失败: $($_.Exception.Message)" }
+
+# Portable=0 时应用设置存在注册表里，Data\settings.ini 那份不参与读取，所以两边都要写，
+# 否则内核托盘图标会重新冒出来，托盘又变成两个图标。
+try {
+    $regRoot = $null
+    if ($rootText -match '(?m)^RegistryKey\s*=\s*(.+?)\s*$') {
+        $regRoot = $Matches[1] -replace '^HKEY_LOCAL_MACHINE', 'HKLM:'
+        if ($regRoot -notmatch '^HKLM:') { $regRoot = $null }
+    }
+    if ($regRoot) {
+        $settingsKey = Join-Path $regRoot 'Settings'
+        if (-not (Test-Path -LiteralPath $settingsKey)) { New-Item -Path $settingsKey -Force | Out-Null }
+        New-ItemProperty -LiteralPath $settingsKey -Name 'HideTrayIcon' -Value 1 -PropertyType DWord -Force | Out-Null
+        Ok "注册表 $settingsKey 的 HideTrayIcon 已设为 1"
+    }
+}
+catch { Warn "写入注册表 HideTrayIcon 失败: $($_.Exception.Message)" }
 
 # ---------- 3. 注册服务 ----------
 Write-Host ""

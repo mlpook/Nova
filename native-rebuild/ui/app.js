@@ -887,6 +887,16 @@ content.addEventListener("click", (event) => {
     }
     render();
   }
+  else if (button.dataset.whRetry !== undefined) {
+    const id = windhawkState.current;
+    if (id) {
+      windhawkState.detail = null;
+      windhawkState.detailStatus = 'idle';
+      windhawkState.detailError = '';
+      render();
+      requestWindhawk('show', id);
+    }
+  }
   else if (button.dataset.whInstall !== undefined) {
     // 同一时刻只允许一个安装/更新在跑，否则进度会写到别人的行上。
     if (windhawkState.installTarget) {
@@ -1242,6 +1252,8 @@ const windhawkState = {
   current: null,
   detail: null,
   detailStatus: 'idle',
+  detailError: '',
+  config: null,
   schema: [],
   values: null,
   defaults: null,
@@ -1373,12 +1385,20 @@ function receiveWindhawk(message) {
   if (message.kind === 'show') {
     if (message.id !== windhawkState.current) return;
     if (message.status !== 'ready' || !payload) {
+      windhawkState.detail = null;
       windhawkState.detailStatus = 'unavailable';
+      windhawkState.detailError = String(payload?.error || '');
+      windhawkState.schema = [];
+      windhawkState.config = {};
+      windhawkState.draft = null;
+      windhawkState.values = null;
+      windhawkState.defaults = null;
       if (onPage) render();
       return;
     }
     windhawkState.detail = payload;
     windhawkState.detailStatus = 'ready';
+    windhawkState.detailError = '';
     windhawkState.values = whClone(payload.settings || {});
     windhawkState.defaults = whClone(payload.defaults || {});
     windhawkState.draft = whClone(payload.settings || {});
@@ -1641,6 +1661,8 @@ function windhawkOpen(id) {
   windhawkState.current = id;
   windhawkState.detail = null;
   windhawkState.detailStatus = 'idle';
+  windhawkState.detailError = '';
+  windhawkState.config = null;
   windhawkState.tab = 'about';
   windhawkState.versions = [];
   windhawkState.versionsStatus = 'idle';
@@ -1657,6 +1679,8 @@ function windhawkBack() {
   windhawkState.current = null;
   windhawkState.detail = null;
   windhawkState.detailStatus = 'idle';
+  windhawkState.detailError = '';
+  windhawkState.config = null;
   render();
 }
 

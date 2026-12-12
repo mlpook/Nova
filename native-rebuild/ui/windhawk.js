@@ -416,24 +416,62 @@ function detailHeader(state, mod) {
   </div>`;
 }
 
+// 详情页有三种状态，别再一律当成「还在读」：还在读就转圈，读不出来要明说并给重试，
+// 只有读到了才渲染内容。
+function detailLoading() {
+  return `<p class="WhEmpty">${h(t("正在读取模块信息…", "Loading mod…"))}</p>`;
+}
+
+function detailFailed(state) {
+  const reason = state?.detailError || "";
+  return `<div class="WhFailed">
+    <strong>${h(t("读不出来这个模块的详细信息", "Could not read this mod"))}</strong>
+    <span>${h(t("引擎没有返回这个模块的记录。常见原因是模块已从磁盘删除、保存的设置值无法解析，或内核服务没在运行。",
+      "The engine returned no record for this mod. Usually the mod is gone from disk, its stored settings failed to parse, or the engine service is not running."))}</span>
+    ${reason ? `<code>${h(reason)}</code>` : ""}
+    <div class="WhFailedActions">
+      <button type="button" class="WhPrimary" data-wh-retry="1">${h(t("重试", "Retry"))}</button>
+    </div>
+  </div>`;
+}
+
+// 只读到列表条目时（引擎的完整记录拿不到），明确告诉用户这一页是概要，别让人以为
+// 空白设置项是模块真的没有设置。
+function degradedBanner(state) {
+  if (!state?.detail?.degraded) return "";
+  const reason = state.detail.degradedReason || "";
+  return `<div class="WhWarn">
+    <strong>${h(t("这个模块只能读到概要信息", "Only a summary is available for this mod"))}</strong>
+    <span>${h(t("引擎无法返回完整记录，下面显示的是已安装列表里的内容；设置值和注入范围可能为空，改动不会生效。",
+      "The engine could not return the full record, so this page shows what the installed list knows. Setting values and injection scope may be empty, and changes will not apply."))}</span>
+    ${reason ? `<code>${h(reason)}</code>` : ""}
+  </div>`;
+}
+
 function settingsTab(state) {
-  if (state.detailStatus !== "ready") return `<p class="WhEmpty">${h(t("正在读取模块信息…", "Loading mod…"))}</p>`;
+  if (state.detailStatus === "unavailable") return detailFailed(state);
+  if (state.detailStatus !== "ready") return detailLoading();
   const schema = state.schema || [];
-  if (!schema.length) return `<p class="WhEmpty">${h(t("该模块没有可调整的设置。", "This mod declares no settings."))}</p>`;
+  const degraded = !!state.detail?.degraded;
+  const banner = degradedBanner(state);
+  const saveBar = (inner) => degraded ? "" : inner;
+  if (!schema.length) return `${banner}<p class="WhEmpty">${h(degraded
+    ? t("读不到这个模块的设置声明，无法显示设置项。", "The settings declaration could not be read, so there is nothing to show.")
+    : t("该模块没有可调整的设置。", "This mod declares no settings."))}</p>`;
   if (state.settingsMode === "json") {
     const text = JSON.stringify(state.draft ?? {}, null, 2);
-    return `<div class="WhSettingsBar">
+    return `${banner}<div class="WhSettingsBar">
         <span class="WhHint">${h(t("JSON 模式：直接编辑设置对象，保存后整体写入。", "JSON mode: edit the object directly; saving writes it as a whole."))}</span>
         <button type="button" class="WhGhost" data-wh-mode="form">${h(t("表单模式", "Form mode"))}</button>
       </div>
       <textarea class="WhCode WhJson" data-wh-json spellcheck="false" aria-label="${h(t("设置 JSON", "Settings JSON"))}">${h(text)}</textarea>
       ${state.saveError ? `<p class="WhError">${h(state.saveError)}</p>` : ""}
-      <div class="WhSaveBar">
+      ${saveBar(`<div class="WhSaveBar">
         <button type="button" class="WhPrimary" data-wh-save-json="1">${h(t("保存并重启模块", "Save and restart mod"))}</button>
         <button type="button" class="WhGhost" data-wh-reset-all="1">${h(t("全部恢复默认", "Reset all"))}</button>
-      </div>`;
+      </div>`)}`;
   }
-  return `<div class="WhSettingsBar">
+  return `${banner}<div class="WhSettingsBar">
       <span class="WhHint">${h(t(`共 ${countSettings(schema)} 项设置`, `${countSettings(schema)} settings`))}</span>
       <button type="button" class="WhGhost" data-wh-mode="json">${h(t("JSON 模式", "JSON mode"))}</button>
     </div>
@@ -441,14 +479,17 @@ function settingsTab(state) {
       ${renderSettingsNodes(schema, [], state.draft ?? {}, state.defaults ?? {})}
     </form>
     ${state.saveError ? `<p class="WhError">${h(state.saveError)}</p>` : ""}
-    <div class="WhSaveBar">
+    ${saveBar(`<div class="WhSaveBar">
       <button type="button" class="WhPrimary" data-wh-save="1"${state.dirty ? "" : " disabled"}>${h(state.saveState === "saving" ? t("正在保存…", "Saving…") : t("保存", "Save"))}</button>
       <button type="button" class="WhGhost" data-wh-reset-all="1">${h(t("全部恢复默认", "Reset all"))}</button>
       ${state.saveState === "saved" ? `<span class="WhSaved">${h(t("已保存", "Saved"))}</span>` : ""}
-    </div>`;
+    </div>`)}`;
 }
 
 function advancedTab(state) {
+  const banner = degradedBanner(state);
+  // 概要模式下拿不到模块的注入范围，写回会把作者的声明清空，所以只读展示。
+  if (state?.detail?.degraded) return `${banner}<p class="WhEmpty">${h(t("引擎没有返回这个模块的注入范围，暂时不能在这里修改。", "The engine returned no injection scope for this mod, so it cannot be edited here."))}</p>`;
   const config = state.config || {};
   const declared = Array.isArray(config.include) ? config.include : [];
   const excluded = Array.isArray(config.exclude) ? config.exclude : [];
@@ -530,15 +571,15 @@ function codeTab(state) {
 
 export function windhawkDetailPage(state) {
   const mod = state?.detail || null;
-  const loading = !mod;
+  const status = state?.detailStatus || "idle";
   const active = state?.tab || "about";
-  const body = loading
-    ? `<p class="WhEmpty">${h(t("正在读取模块信息…", "Loading mod…"))}</p>`
+  const body = !mod
+    ? (status === "unavailable" ? detailFailed(state) : detailLoading())
     : active === "settings" ? settingsTab(state)
     : active === "advanced" ? advancedTab(state)
     : active === "changelog" ? changelogTab(state)
     : active === "code" ? codeTab(state)
-    : `<article class="WhReadme">${renderMarkdown(mod.readme || t("这个模块没有附带说明。", "This mod ships no readme."))}</article>`;
+    : `${degradedBanner(state)}<article class="WhReadme">${renderMarkdown(mod.readme || t("这个模块没有附带说明。", "This mod ships no readme."))}</article>`;
 
   return shell(`<div class="WhHead">${backButton(t("返回模块列表", "Back to modules"), "detail")}</div>
     ${mod ? detailHeader(state, mod) : ""}
