@@ -158,14 +158,27 @@ UI 侧统一用 `whBaseId()` 去掉前缀再做匹配，否则「已安装」标
 
 ---
 
-## 6. 服务守护
+## 6. 服务生命周期
 
 注入引擎是 SYSTEM 服务，路径形如 `"<程序目录>\engine\windhawk.exe" -service`。
+
+**服务和 Nova 主程序同生共死。** 主程序启动时 `StartService`，退出时
+`ControlService(STOP)` 并等它彻底停掉；服务一停，注入到各进程里的模块会全部卸载、
+引擎自己的托盘与辅助进程一起退出。服务的启动类型是**手动（Start=3）**，开机不会
+自己跑起来 —— 这样「关掉软件 = 模块全停」才成立。
+
+**SCM 里的服务名必须留 `Windhawk`。** `windhawk.exe` 的 `service.cpp` 是按这个名字
+反查自己的，tray / UI 进程用它判断服务在不在。曾经把它改名成 `NovaEngine`，结果
+每次启动服务都会弹一个 `Windhawk error: 指定的服务未安装`（`0x80070424`）的模态框。
+对外露出的显示名才改成 `Nova Engine`（`DisplayName`），SCM 键名保持 `Windhawk`。
+
+主程序因此必须提权：`/MANIFESTUAC:level='requireAdministrator'`（见
+`cmake/LayerApps.cmake`）。非提权进程既起不了服务，也写不了 `Portable=0` 之后
+落到 HKLM 的应用设置。
 
 - **应用内**：每次进入模块页面查一次 `serviceState`，服务没跑就在顶部显示橙色告警条，
   明确告诉用户「模块现在全部不生效」。
 - **系统层**：服务配了崩溃自动重启（1s / 5s / 10s，失败计数 1 天重置）。
-- **开机守护**：可选的计划任务，服务没跑就拉起来。
 
 配置服务路径时注意：`sc.exe config` 和 `Set-CimInstance` 都会把路径两侧的引号吞掉，
 路径含空格时服务就起不来。可靠做法是直接写注册表
@@ -178,9 +191,11 @@ UI 侧统一用 `whBaseId()` 去掉前缀再做匹配，否则「已安装」标
 
 ## 7. 托盘图标
 
-Windhawk 自己的托盘图标（那个带红点的图标）通过 `Data/settings.ini` 的
-`HideTrayIcon=1` 关掉 —— 这是官方 v1.0+ 支持的设置项，进程照常运行，只是不创建图标。
-托盘只保留 Lume 一个入口。
+Windhawk 自己的托盘图标（那个带红点的图标）通过 `HideTrayIcon=1` 关掉 —— 这是官方
+v1.0+ 支持的设置项，进程照常运行，只是不创建图标。因为 `windhawk.ini` 是
+`Portable=0`，这个开关实际读的是注册表 `HKLM\SOFTWARE\NovaEngine\Settings`，
+所以 `portable-setup.ps1` 两处都写，只写 ini 会看到托盘又冒出两个图标。
+托盘只保留 Nova 一个入口。
 
 ---
 

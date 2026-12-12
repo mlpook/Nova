@@ -359,4 +359,64 @@ std::string RunWindhawkMcp(const std::string& script, unsigned timeoutMs) {
     return output;
 }
 
+namespace {
+
+// 服务在 SCM 里的名字必须留 "Windhawk"：windhawk.exe 的 service.cpp 是按这个名字
+// 反查自己的（tray/UI 用它判断服务在不在），改成别的名字后内核自己都找不到服务，
+// 会不停弹「Windhawk error：指定的服务未安装」。对外露出的是显示名，那部分已经
+// 改成 Nova Engine。引擎侧的数据路径、注册表键都独立于这个名字。
+constexpr wchar_t kEngineService[] = L"Windhawk";
+
+bool WaitForServiceState(SC_HANDLE service, DWORD wanted, unsigned timeoutMs) {
+    const ULONGLONG deadline = GetTickCount64() + timeoutMs;
+    for (;;) {
+        SERVICE_STATUS_PROCESS status{};
+        DWORD needed = 0;
+        if (!QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO,
+                reinterpret_cast<LPBYTE>(&status), sizeof(status), &needed)) return false;
+        if (status.dwCurrentState == wanted) return true;
+        // 中间态（正在启动/正在停止）继续等，终态不合预期就放弃。
+        if (status.dwCurrentState != SERVICE_START_PENDING &&
+            status.dwCurrentState != SERVICE_STOP_PENDING &&
+            status.dwCurrentState != wanted) return false;
+        if (GetTickCount64() >= deadline) return false;
+        Sleep(120);
+    }
+}
+
+}  // namespace
+
+bool SetWindhawkEngineRunning(bool running) {
+    const SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    if (!manager) return false;
+    const SC_HANDLE service = OpenServiceW(manager, kEngineService,
+        SERVICE_QUERY_STATUS | SERVICE_START | SERVICE_STOP);
+    bool ok = false;
+    if (service) {
+        SERVICE_STATUS_PROCESS status{};
+        DWORD needed = 0;
+        if (QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO,
+                reinterpret_cast<LPBYTE>(&status), sizeof(status), &needed)) {
+            const bool live = status.dwCurrentState == SERVICE_RUNNING ||
+                status.dwCurrentState == SERVICE_START_PENDING;
+            if (running) {
+                if (live) ok = true;
+                else ok = StartServiceW(service, 0, nullptr) != 0 &&
+                    WaitForServiceState(service, SERVICE_RUNNING, 20000);
+            }
+            else if (!live) ok = true;
+            else {
+                SERVICE_STATUS ignored{};
+                // 停止会连带卸掉注入到各进程里的模块，并结束引擎的辅助进程，
+                // 所以要等到 STOPPED 再返回，避免退出时残留。
+                ok = ControlService(service, SERVICE_CONTROL_STOP, &ignored) != 0 &&
+                    WaitForServiceState(service, SERVICE_STOPPED, 20000);
+            }
+        }
+        CloseServiceHandle(service);
+    }
+    CloseServiceHandle(manager);
+    return ok;
+}
+
 }  // namespace lume::platform::windows

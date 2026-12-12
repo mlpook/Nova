@@ -129,16 +129,29 @@ catch { Warn "写入注册表 HideTrayIcon 失败: $($_.Exception.Message)" }
 # ---------- 3. 注册服务 ----------
 Write-Host ""
 Write-Host "[3/4] 注册内核注入服务"
-$svc = Get-Service -Name NovaEngine -ErrorAction SilentlyContinue
+# SCM 名字必须留 Windhawk：windhawk.exe 是按这个名字反查自己的，改了名字以后内核
+# 自己的托盘进程会不停弹「Windhawk error：指定的服务未安装」。显示名才是 Nova Engine。
+$svcName = 'Windhawk'
+$oldName = 'NovaEngine'
+$old = Get-Service -Name $oldName -ErrorAction SilentlyContinue
+if ($old) {
+    try {
+        if ($old.Status -eq 'Running') { Stop-Service -Name $oldName -Force -ErrorAction Stop }
+        Remove-CimInstance -InputObject (Get-CimInstance Win32_Service -Filter "Name='$oldName'") -ErrorAction Stop
+        Ok "已移除旧服务名 $oldName"
+    }
+    catch { Warn "移除旧服务失败: $($_.Exception.Message)" }
+}
+$svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
 if ($svc -and $svc.Status -eq 'Running') {
-    try { Stop-Service -Name NovaEngine -Force -ErrorAction Stop; Ok '已停止旧服务' } catch { Warn "停止旧服务失败: $($_.Exception.Message)" }
+    try { Stop-Service -Name $svcName -Force -ErrorAction Stop; Ok '已停止旧服务' } catch { Warn "停止旧服务失败: $($_.Exception.Message)" }
 }
 $binPath = '"' + $exe + '" -service'
-$svcExists = [bool](Get-Service -Name NovaEngine -ErrorAction SilentlyContinue)
+$svcExists = [bool](Get-Service -Name $svcName -ErrorAction SilentlyContinue)
 if (-not $svcExists) {
     try {
-        New-Service -Name 'NovaEngine' -BinaryPathName $binPath -StartupType Automatic -DisplayName 'Nova Engine' -ErrorAction Stop | Out-Null
-        Ok "服务已创建 -> $binPath"
+        New-Service -Name $svcName -BinaryPathName $binPath -StartupType Manual -DisplayName 'Nova Engine' -ErrorAction Stop | Out-Null
+        Ok "服务已创建（显示名 Nova Engine）-> $binPath"
     }
     catch { Bad "创建服务失败: $($_.Exception.Message)" }
 }
@@ -146,16 +159,17 @@ if (-not $svcExists) {
 # sc.exe / CIM 走命令行解析会把路径两侧的引号吞掉，路径含空格时服务就起不来；
 # 注册表是数据写入，引号能原样保留。
 try {
-    $svcKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\NovaEngine'
+    $svcKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$svcName"
     if (-not (Test-Path $svcKey)) { throw "服务注册表项不存在: $svcKey" }
     Set-ItemProperty -LiteralPath $svcKey -Name 'ImagePath' -Value $binPath -ErrorAction Stop
-    $null = New-ItemProperty -LiteralPath $svcKey -Name 'Start' -Value 2 -PropertyType DWord -Force -ErrorAction Stop
-    Ok "ImagePath 已校准 -> $binPath"
+    # Start=3 是按需启动：服务和 Nova 主程序同生共死，开机不自己跑。
+    $null = New-ItemProperty -LiteralPath $svcKey -Name 'Start' -Value 3 -PropertyType DWord -Force -ErrorAction Stop
+    Ok "ImagePath 已校准（手动启动，随 Nova 启停）-> $binPath"
 }
 catch { Bad "校准 ImagePath 失败: $($_.Exception.Message)" }
 
 # 崩溃自动重启（1s / 5s / 10s，失败计数 1 天后重置）
-$null = & sc.exe failure NovaEngine reset= 86400 actions= restart/1000/restart/5000/restart/10000 2>&1
+$null = & sc.exe failure $svcName reset= 86400 actions= restart/1000/restart/5000/restart/10000 2>&1
 Ok '已配置崩溃自动重启（1s / 5s / 10s）'
 
 # ---------- 4. 还原配置与启动 ----------
@@ -172,15 +186,16 @@ else {
     else { Warn "未找到 $regBak，模块启用状态需手工重设" }
 }
 
-try { Start-Service -Name NovaEngine -ErrorAction Stop; Ok '服务已启动' }
+try { Start-Service -Name $svcName -ErrorAction Stop; Ok '服务已启动' }
 catch { Bad "服务启动失败: $($_.Exception.Message)" }
 
 Start-Sleep -Seconds 2
-$st = Get-Service -Name NovaEngine -ErrorAction SilentlyContinue
+$st = Get-Service -Name $svcName -ErrorAction SilentlyContinue
 Write-Host ""
 if ($st -and $st.Status -eq 'Running') {
-    Write-Host "装配完成：NovaEngine 服务运行中，模块数据位于 $root\Data\Engine" -ForegroundColor Green
+    Write-Host "装配完成：Nova Engine 服务运行中（SCM 名 $svcName），模块数据位于 $root\Data\Engine" -ForegroundColor Green
     Write-Host "提示：已运行的进程需要重启（或重启系统）才会加载新位置的模块。" -ForegroundColor Gray
+    Write-Host "提示：服务已改为手动启动，以后开 Nova 才拉起来，关掉 Nova 会连带卸载所有模块。" -ForegroundColor Gray
 }
 else {
     Write-Host "装配未完全成功，服务状态: $($st.Status)" -ForegroundColor Red

@@ -16,6 +16,12 @@ void RunWindhawkCliDetached(std::string arguments);
 // stdout before the time budget ran out. The server never exits on its own, so
 // it is terminated once the read window closes.
 std::string RunWindhawkMcp(const std::string& script, unsigned timeoutMs);
+// The injection engine is a Windows service (NovaEngine) registered with manual
+// start, so it only runs while this app runs. Starting waits until the service
+// reports running; stopping waits until it has fully stopped, which is also
+// when every injected module unloads from the target processes.
+// Returns false when the caller lacks the rights to control the service.
+bool SetWindhawkEngineRunning(bool running);
 // Escapes one argument so CreateProcessW's parser hands the child the exact
 // bytes, quotes and trailing backslashes included.
 std::string QuoteWindowsArgument(const std::string& argument);

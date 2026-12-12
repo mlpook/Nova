@@ -1562,7 +1562,7 @@ struct DesktopApplication::State {
             bool running=false;
             const SC_HANDLE manager=OpenSCManagerW(nullptr,nullptr,SC_MANAGER_CONNECT);
             if(manager) {
-                const SC_HANDLE service=OpenServiceW(manager,L"NovaEngine",SERVICE_QUERY_STATUS);
+                const SC_HANDLE service=OpenServiceW(manager,L"Windhawk",SERVICE_QUERY_STATUS);
                 if(service) {
                     SERVICE_STATUS_PROCESS status{};
                     DWORD needed=0;
@@ -2009,6 +2009,9 @@ struct DesktopApplication::State {
                 ui::WallpaperPageCommand releasePreview;releasePreview.action=ui::WallpaperAction::EndPreview;
                 wallpaper.HandlePage(releasePreview);
                 account.HandleWallpaper({ui::WallpaperAction::EndStats});
+                // 关窗口就是关软件：不再退到托盘后台里继续跑。内核注入服务跟着这个
+                // 进程走，所以模块也会一起停；想留着桌面效果就用最小化，别关窗口。
+                if(!exiting&&!options.startHidden&&!options.verification)exiting=true;
             }
             // WebView Run consumes its own WM_QUIT and releases all COM ownership.
             // Retain this same native composition until its final widget closes.
@@ -2256,8 +2259,15 @@ int RunDesktopApplication(HINSTANCE instance){
         }
     }
     options.wallpaperOptions.root=lume::platform::windows::GetWallpaperRootPath(wallpaperDirectory);
+    // 内核跟着这个进程活：进来时把注入服务拉起来，退出时停掉。服务设成手动启动，
+    // 开机不会自己跑，所以「关掉软件 = 模块全停」这一点靠这里保证。
+    const bool engineUp=lume::platform::windows::SetWindhawkEngineRunning(true);
+    lume::platform::windows::diag::Log("app",engineUp?"engine service started":"engine service could not be started");
     int result=1;
     {lume::shell::DesktopApplication app(instance,std::move(options));result=app.Run();}
+    // 停服务会连带卸掉已注入到各进程的模块、结束引擎辅助进程，所以放在最后一步。
+    const bool engineDown=lume::platform::windows::SetWindhawkEngineRunning(false);
+    lume::platform::windows::diag::Log("app",engineDown?"engine service stopped":"engine service could not be stopped");
     lume::platform::windows::diag::Log("app","exited, code "+std::to_string(result));
     ReleaseMutex(singleton);CloseHandle(singleton);return result;
 }

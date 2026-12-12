@@ -5,6 +5,11 @@
 add_executable(LumeLauncher WIN32 apps/launcher/main.cpp platform/windows/lume_app.rc)
 
 add_executable(LumeShell WIN32 apps/shell/main.cpp platform/windows/lume_app.rc)
+# Nova 自己拉起并停止内核注入服务（NovaEngine），这两个动作都要管理员权限。
+# 主程序直接以管理员身份启动，省掉运行中再弹一次 UAC。
+if(MSVC)
+  target_link_options(LumeShell PRIVATE "/MANIFESTUAC:level='requireAdministrator' uiAccess='false'")
+endif()
 
 # Metadata alone does not register identity. A trusted signed identity package
 # can be supplied to the installer for normal per-user registration.
