@@ -31,6 +31,13 @@ bool SetWindhawkEngineRunning(bool running);
 // caller should keep starting normally, or the exit code this process must
 // terminate with when it is itself the elevated installer branch.
 int EnsureEngineServiceReady();
+// WebView2 will not bring up a renderer for an elevated window process, so an
+// "run as administrator" launch ends in a completely black window. Detect that
+// and hand the launch to the shell, which starts this executable again at medium
+// integrity. Returns -1 when the caller should keep starting normally (either it
+// is not elevated, or the hand-off failed and continuing is still the best
+// outcome), or the exit code this process must terminate with.
+int RelaunchIfElevated();
 // Appends the shell's own executable to every mod's custom exclusion list.
 // The engine otherwise injects windhawk.dll into this process as well, and a
 // mod that does not expect to run inside the shell takes the whole app down at

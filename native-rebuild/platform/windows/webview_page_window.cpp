@@ -203,6 +203,10 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
     HWND hwnd = nullptr;
     HMODULE loader = nullptr;
     bool closing = false, ready = false, fullscreen = false, verification = false, ending = false;
+    // A fresh controller navigates to about:blank on its own, and that completion
+    // can arrive after we have already asked for the page. Only the navigation we
+    // started may decide whether this window came up.
+    unsigned long long pageNavigationId = 0;
     int result = 0;
     RECT windowed{};
     RECT windowedWorkArea{};
@@ -563,6 +567,9 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
                 wallpaperMediaDirectory.c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS);
         }
         if (FAILED(hr)) { Fail(L"无法加载本地界面资源", hr); return; }
+        diag::Log("webview-startup", "mapping hr=" + std::to_string(static_cast<unsigned long>(hr)) +
+            " root=" + NarrowForLog(root.c_str()) + " exists=" +
+            std::to_string(std::filesystem::is_directory(root) ? 1 : 0));
         const auto fontWeak = weak_from_this();
         auto fontResource = Handler<ICoreWebView2WebResourceRequestedEventHandler,
             ICoreWebView2*, ICoreWebView2WebResourceRequestedEventArgs*>(
@@ -655,10 +662,13 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
                 LPWSTR uri = nullptr; args->get_Uri(&uri);
                 const bool allowed = IsPageUrl(uri);
                 if (!allowed) args->put_Cancel(TRUE);
-                if (!allowed) {
-                    const auto self = weak.lock();
-                    if (self && uri) diag::Log("webview-navigation",
-                        "blocked uri=" + NarrowForLog(uri));
+                if (const auto self = weak.lock()) {
+                    if (allowed) {
+                        UINT64 navigationId = 0;
+                        if (SUCCEEDED(args->get_NavigationId(&navigationId))) self->pageNavigationId = navigationId;
+                    } else if (uri) {
+                        diag::Log("webview-navigation", "blocked uri=" + NarrowForLog(uri));
+                    }
                 }
                 CoTaskMemFree(uri); return S_OK;
             });
@@ -689,6 +699,14 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
                     " uriHr=" + std::to_string(static_cast<unsigned long>(uriResult)));
                 CoTaskMemFree(uri);
                 if(const auto self=weak.lock()){
+                    // A cancelled about:blank is the controller's own startup, not
+                    // our page. Reporting it as a failure leaves a black window.
+                    const bool ours = navigationId == self->pageNavigationId;
+                    if (!success && !ours) {
+                        diag::Log("webview-navigation", "ignored navigationId=" + std::to_string(navigationId) +
+                            " expected=" + std::to_string(self->pageNavigationId));
+                        return S_OK;
+                    }
                     self->Startup(success?"navigation-complete":"navigation-failed");
                     if(!success)self->Fail(L"界面资源加载失败", E_FAIL);
                 }
@@ -698,6 +716,7 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
         if (FAILED(hr)) { Fail(L"无法监听页面加载", hr); return; } completedRegistered = true;
         Layout(); controller->put_IsVisible(TRUE);
         hr = view->Navigate(kPageUrl);
+        diag::Log("webview-startup", "navigate hr=" + std::to_string(static_cast<unsigned long>(hr)));
         if (FAILED(hr)) Fail(L"无法打开 Nova 页面", hr);
     }
     void Initialize() {

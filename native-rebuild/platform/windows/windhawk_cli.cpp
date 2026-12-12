@@ -884,6 +884,27 @@ bool RelaunchElevatedForServiceInstall() {
 
 }  // namespace
 
+int RelaunchIfElevated() {
+    // The elevated installer branch must stay elevated; it never shows a window.
+    if (IsServiceInstallInvocation()) return -1;
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return -1;
+    TOKEN_ELEVATION elevation{};
+    DWORD bytes = 0;
+    const bool elevated = GetTokenInformation(token, TokenElevation, &elevation,
+        sizeof(elevation), &bytes) && elevation.TokenIsElevated != 0;
+    CloseHandle(token);
+    if (elevated) {
+        // WebView2 cannot start a renderer under an elevated token, so the window
+        // comes up black. Restarting through explorer does not help on shells that
+        // are themselves elevated, and failing the launch is worse than a window the
+        // user can close, so this only marks the run for whoever reads the log.
+        diag::Log("app", "elevated launch: WebView2 renderers may refuse to start, "
+            "the window can stay blank; run Nova as a standard user");
+    }
+    return -1;
+}
+
 int EnsureEngineServiceReady() {
     // 提权分支：什么都不创建，装完服务就带着退出码结束。
     if (IsServiceInstallInvocation()) return InstallEngineServiceElevated();

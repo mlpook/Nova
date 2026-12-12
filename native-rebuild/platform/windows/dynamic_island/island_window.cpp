@@ -70,6 +70,9 @@ constexpr float HistoryWidth = 460, HistoryHeight = 286;
 constexpr float HistoryTop = 62, HistoryBottom = 20, HistoryRowHeight = 64, HistoryRowStep = 70;
 constexpr int HistoryTabHit = 153, HistoryBackHit = 154, HistoryRowHit = 170;
 constexpr UINT CopyFeedbackDurationMs=1100;
+// Copy pill: verb box, preview slot, and the width both are sized against.
+constexpr float CopyVerbX = 33, CopyVerbWidth = 52;
+constexpr float PreviewFontSize = 11.5f, PreviewMaxWidth = 268;
 constexpr float NoticeWidth = 340, NoticeHeight = 62;
 constexpr UINT NoticeMilliseconds = 9000;
 constexpr UINT NotificationMilliseconds = 10000;
@@ -307,6 +310,8 @@ struct IslandWindow::Impl {
     OrganizerDropTarget fileDrop;
     std::atomic<HWND> fileIconTarget{nullptr};
     bool copyFeedback=false;
+    // What was copied, so the pill can name it instead of just saying "copied".
+    std::wstring copyPreview;
     int copiedHit=-1;
     DWORD selfCopySequence=0,lastClipboardSequence=0;
     DWORD quietClipboardSequence=0;
@@ -476,11 +481,32 @@ struct IslandWindow::Impl {
     }
     bool ToolPage() const {return page==IslandPage::Clipboard||page==IslandPage::Files;}
 
+    // Rough advance width per glyph, used before a canvas exists. CJK is one em,
+    // Latin about .55em — sizing a pill from the raw character count makes Chinese
+    // previews run off the right edge.
+    static float GlyphAdvance(wchar_t ch,float size) {
+        if (ch >= 0x2E80) return size;
+        if (ch == L' ') return size * .30f;
+        if (ch < 0x80) return size * .55f;
+        return size * .80f;
+    }
+    static float TextAdvance(const std::wstring& text,float size) {
+        float total = 0;
+        for (const wchar_t ch : text) total += GlyphAdvance(ch,size);
+        return total;
+    }
     void Targets() {
         shape.target=Attached()?1.f:0.f;
         if (reminders.empty() && page == IslandPage::Reminder) page = IslandPage::Music;
         if (!homeSelectedExplicitly&&!Workspace() && !HasMedia() && page == IslandPage::Music && !reminders.empty()) page = IslandPage::Reminder;
-        if(copyFeedback){width.target=236;height.target=34;}
+        if(copyFeedback){
+            // Wider when there is something to name: 「已复制 · 预览…」reads at a
+            // glance, a bare tick does not. Width comes from the measured preview.
+            const float previewWidth = copyPreview.empty() ? 0.f
+                : std::clamp(TextAdvance(copyPreview,PreviewFontSize) + 6.f,60.f,PreviewMaxWidth);
+            width.target = copyPreview.empty() ? 96.f : 107.f + previewWidth;
+            height.target = 36.f;
+        }
         else if (notificationDetail && notice) { width.target = PageWidth; height.target = PageHeight; }
         else if (notice && !expanded) { width.target = NoticeWidth; height.target = NoticeHeight; }
         else if (expanded && page == IslandPage::Reminder) { width.target = PageWidth; height.target = ReminderHeight; }
@@ -2022,6 +2048,14 @@ struct IslandWindow::Impl {
         if (!notice || alpha <= .01f) return;
         auto& c = *canvas;
         const float cy = h / 2;
+        // Same material cue as the copy pill: a specular lift across the top and a
+        // shade along the bottom, so every capsule reads as one glass family. Fades
+        // out as the capsule grows into the detail page, which paints its own body.
+        const float capsule = std::clamp((NoticeHeight + 24 - h) / 24.f, 0.f, 1.f) * alpha;
+        if (capsule > .01f) {
+            c.Rounded({1, 1, w - 2, h * .60f}, std::max(0.f,Radius() - 1), 0xffffff, .05f * capsule);
+            c.Rounded({1, h * .55f, w - 2, h * .45f - 1}, std::max(0.f,Radius() - 1), 0x000000, .06f * capsule);
+        }
         if (notice->transient && notice->voiceCaption) {
             if (!notice->icon || !c.ImageBitmap(notice->icon, {18, cy - 22, 44, 44}, alpha))
                 c.AnnularSector(40, cy, 0, 22, 0, 360, 0x83e6c5, alpha);
@@ -2647,12 +2681,31 @@ struct IslandWindow::Impl {
             canvas->Rounded({.75f, .75f, w - 1.5f, h - 1.5f}, radius - .75f, 0x000000, 1);
         }
         if(copyFeedback){
-            const float opacity=std::clamp(1-std::abs(h-34)/30,0.f,1.f);
+            const float opacity=std::clamp(1-std::abs(h-36)/30,0.f,1.f);
             const float cy=h/2;
-            canvas->Line(21,cy,25,cy+4,Green,opacity,1.8f);
-            canvas->Line(25,cy+4,32,cy-5,Green,opacity,1.8f);
-            canvas->Text(view.english?L"Copied":L"已拷贝",{w-98,cy-10,77,20},12,0xffffff,opacity,
-                WidgetTextWeight::Medium,WidgetTextAlign::Right);
+            // Glass rather than a flat grey block: a faint body lift with a specular
+            // band across the top and a shade along the bottom, so the material reads
+            // as curved even though the island paints in software.
+            canvas->Rounded({1,1,w-2,h*.56f},radius-1,0xffffff,opacity*.055f);
+            canvas->Rounded({1,h*.52f,w-2,h*.48f-1},radius-1,0x000000,opacity*.07f);
+            // Tick, then the verb, then what was copied. The preview is the part
+            // that answers "did I copy the right thing?".
+            canvas->Line(17,cy+1,20.5f,cy+4.5f,Green,opacity,1.9f);
+            canvas->Line(20.5f,cy+4.5f,26.5f,cy-4.5f,Green,opacity,1.9f);
+            const std::wstring verb=view.english?L"Copied":L"\u5df2\u590d\u5236";
+            canvas->Text(verb,{CopyVerbX,cy-10,CopyVerbWidth,20},12,0xffffff,opacity,
+                WidgetTextWeight::Medium,WidgetTextAlign::Left);
+            if(!copyPreview.empty()){
+                const float previewX=CopyVerbX+CopyVerbWidth+8;
+                canvas->Line(previewX-7,cy-7,previewX-7,cy+7,0xffffff,opacity*.13f,1);
+                const float previewWidth=std::max(0.f,w-previewX-14);
+                if(previewWidth>24){
+                    canvas->PushClip({previewX,cy-10,previewWidth,20});
+                    canvas->Text(copyPreview,{previewX,cy-10,previewWidth,20},PreviewFontSize,0xffffff,
+                        opacity*.62f,WidgetTextWeight::Normal,WidgetTextAlign::Left);
+                    canvas->PopClip();
+                }
+            }
             return FinishShape();
         }
         if (notificationDetail && notice) {
@@ -3067,6 +3120,26 @@ struct IslandWindow::Impl {
         SetTimer(hwnd,StageFeedbackTimer,1800,nullptr);
         copiedHit=-1;SyncFileIcons();NotifyTools();OpenFileTray();Activity();Animate();return true;
     }
+    // One line, no newlines, and short enough to fit the pill: the budget is in
+    // pixels, so 60 Latin characters can pass while 20 Chinese ones cannot.
+    static std::wstring CopyPreviewText(const std::wstring& text) {
+        std::wstring out;
+        out.reserve(48);
+        float used = 0;
+        bool clipped = false;
+        for (const wchar_t raw : text) {
+            const wchar_t ch = (raw == L'\r' || raw == L'\n' || raw == L'\t') ? L' ' : raw;
+            const float advance = GlyphAdvance(ch,PreviewFontSize);
+            if (used + advance > PreviewMaxWidth) { clipped = true; break; }
+            out.push_back(ch);
+            used += advance;
+        }
+        const auto first = out.find_first_not_of(L' ');
+        const auto last = out.find_last_not_of(L' ');
+        out = first == std::wstring::npos ? std::wstring() : out.substr(first,last - first + 1);
+        if (clipped) out += L'\u2026';
+        return out;
+    }
     void ShowCopyFeedback(int hit=-1) {
         if(!hwnd||suppressed||window_layer::Suppressed(hwnd))return;
         if(expanded)copiedHit=hit;
@@ -3112,6 +3185,8 @@ struct IslandWindow::Impl {
         KillTimer(hwnd,ClipboardRetryTimer);clipboardRetries=0;lastClipboardSequence=sequence;
         if(read==IslandClipboardRead::Excluded)return;
         const bool supported=read==IslandClipboardRead::Ready;
+        // Name the clip before it is moved into the history: the pill shows this.
+        const std::wstring label = supported ? IslandClipLabel(clip, view.english) : std::wstring();
         if(supported&&tools->Remember(std::move(clip))){
             clipboardOffset=0;NotifyTools(false,sequence);
             // A fresh copy is immediately actionable at the first row. Keep
@@ -3120,12 +3195,17 @@ struct IslandWindow::Impl {
         }
         copiedHit=-1;
         const bool previousSequence = quietClipboardSequence && sequence == quietClipboardSequence;
-        if(display.autoPopupEnabled&&!previousSequence&&!expanded&&supported&&!notice&&NotificationsAllowed())ShowCopyFeedback();
+        if(display.autoPopupEnabled&&!previousSequence&&!expanded&&supported&&!notice&&NotificationsAllowed()){
+            copyPreview = CopyPreviewText(label);
+            ShowCopyFeedback();
+        }
         if(visible&&expanded&&page==IslandPage::Clipboard&&!animating)Place();
     }
     void CopyEntry(const IslandClip& clip,int hit=-1){
         if(!WriteIslandClipboard(hwnd,clip))return;
-        selfCopySequence=tools->selfCopySequence=GetClipboardSequenceNumber();ShowCopyFeedback(hit);
+        selfCopySequence=tools->selfCopySequence=GetClipboardSequenceNumber();
+        copyPreview = CopyPreviewText(IslandClipLabel(clip, view.english));
+        ShowCopyFeedback(hit);
     }
     void CopyFiles(const std::vector<std::wstring>& chosen,int hit=-1,DWORD effect=DROPEFFECT_COPY){
         IslandClip clip;clip.kind=IslandClip::Kind::Files;clip.files=chosen;clip.effect=effect;CopyEntry(clip,hit);

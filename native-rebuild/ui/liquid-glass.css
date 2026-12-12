@@ -1,0 +1,623 @@
+/* ============================================================================
+   Nova — Liquid Glass
+   ----------------------------------------------------------------------------
+   Loaded last so it can restyle every existing page without touching markup.
+   The recipe is the one Apple uses for 「液态玻璃」: a saturated backdrop blur,
+   a translucent gradient body that is lighter at the top, a 1px specular rim,
+   a soft ambient shadow, and a sheen that follows the cursor. Everything else
+   (radii, type scale, easing) just has to stay consistent with that recipe.
+   ========================================================================= */
+
+:root {
+  /* --- glass recipe ------------------------------------------------------ */
+  --lg-blur: 30px;
+  --lg-saturate: 180%;
+  --lg-rim: rgba(255, 255, 255, 0.16);
+  --lg-rim-strong: rgba(255, 255, 255, 0.34);
+  --lg-specular-top: rgba(255, 255, 255, 0.30);
+  --lg-body-top: rgba(255, 255, 255, 0.145);
+  --lg-body-bottom: rgba(255, 255, 255, 0.045);
+  --lg-tint: rgba(18, 21, 30, 0.52);
+  --lg-shadow-ambient: 0 30px 70px -30px rgba(0, 0, 0, 0.85),
+                       0 8px 24px -12px rgba(0, 0, 0, 0.55);
+  --lg-shadow-float: 0 44px 90px -36px rgba(0, 0, 0, 0.9),
+                     0 12px 32px -14px rgba(0, 0, 0, 0.6);
+
+  /* --- accent ------------------------------------------------------------ */
+  --lg-accent: #0a84ff;
+  --lg-accent-soft: rgba(10, 132, 255, 0.20);
+  --lg-accent-ring: rgba(10, 132, 255, 0.42);
+
+  /* --- geometry & motion ------------------------------------------------- */
+  --lg-r-xl: 26px;
+  --lg-r-lg: 20px;
+  --lg-r-md: 14px;
+  --lg-r-pill: 999px;
+  --lg-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --lg-snap: cubic-bezier(0.2, 0.9, 0.1, 1);
+
+  /* --- type -------------------------------------------------------------- */
+  --lg-text: rgba(255, 255, 255, 0.94);
+  --lg-text-2: rgba(255, 255, 255, 0.70);
+  --lg-text-3: rgba(255, 255, 255, 0.46);
+}
+
+/* Light theme keeps the same recipe with an inverted tint. */
+:root[data-ui-theme="light-blue"] {
+  --lg-rim: rgba(255, 255, 255, 0.75);
+  --lg-rim-strong: rgba(255, 255, 255, 0.95);
+  --lg-specular-top: rgba(255, 255, 255, 0.95);
+  --lg-body-top: rgba(255, 255, 255, 0.9);
+  --lg-body-bottom: rgba(255, 255, 255, 0.55);
+  --lg-tint: rgba(255, 255, 255, 0.6);
+  --lg-shadow-ambient: 0 30px 60px -34px rgba(20, 30, 60, 0.35),
+                       0 6px 18px -10px rgba(20, 30, 60, 0.18);
+  --lg-shadow-float: 0 44px 80px -38px rgba(20, 30, 60, 0.42),
+                     0 10px 26px -12px rgba(20, 30, 60, 0.22);
+  --lg-text: #10131a;
+  --lg-text-2: rgba(16, 19, 26, 0.62);
+  --lg-text-3: rgba(16, 19, 26, 0.42);
+}
+
+/* ---------------------------------------------------------------- backdrop */
+/* Flat #121212 gives the glass nothing to refract, so the window gets a slow
+   aurora behind it. It is deliberately quiet: the glass, not the wallpaper,
+   has to be the thing you notice. */
+#app {
+  background: transparent;
+}
+/* The aurora lives on the root so no page container can paint an opaque shell
+   over it: glass only reads as glass when there is something behind it. */
+html,
+body {
+  background-color: #07080c !important;
+  background-image:
+    radial-gradient(960px 660px at 0% -12%, rgba(52, 118, 240, 0.30), transparent 62%),
+    radial-gradient(880px 620px at 104% -8%, rgba(150, 78, 226, 0.26), transparent 60%),
+    radial-gradient(1280px 900px at 30% 20%, rgba(70, 128, 244, 0.13), transparent 70%),
+    radial-gradient(1040px 760px at 86% 94%, rgba(20, 146, 168, 0.16), transparent 66%),
+    radial-gradient(860px 640px at 8% 102%, rgba(110, 66, 190, 0.14), transparent 68%),
+    linear-gradient(180deg, #0a0c12 0%, #07080c 58%, #08090e 100%) !important;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+#app::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  /* A very light film grain keeps large glass panels from banding. */
+  background-image: radial-gradient(rgba(255, 255, 255, 0.05) 0.5px, transparent 0.5px);
+  background-size: 3px 3px;
+  opacity: 0.35;
+  mix-blend-mode: overlay;
+}
+:root[data-ui-theme="light-blue"],
+:root[data-ui-theme="light-blue"] body {
+  background-color: #e9eef7 !important;
+  background-image:
+    radial-gradient(1000px 620px at 6% -10%, rgba(120, 170, 255, 0.55), transparent 60%),
+    radial-gradient(880px 600px at 100% 0%, rgba(190, 160, 255, 0.45), transparent 58%),
+    linear-gradient(180deg, #eef2f9 0%, #e6ebf4 100%) !important;
+}
+.ExperienceRoot,
+#content,
+.ExperienceRoot .MarketShell {
+  background: transparent;
+}
+/* The aurora must not repaint behind the glass, otherwise the blur layer cannot
+   composite. Keep it once, on #app. */
+
+/* ------------------------------------------------------------------ buttons */
+/* One button, five states. Everything below opts into this rather than
+   inventing its own background. */
+button {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 0.22s var(--lg-snap),
+    box-shadow 0.28s var(--lg-spring),
+    color 0.18s var(--lg-snap),
+    transform 0.18s var(--lg-spring),
+    border-color 0.2s var(--lg-snap),
+    opacity 0.2s linear;
+}
+button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--lg-accent-ring);
+}
+button:active:not(:disabled) {
+  transform: scale(0.965);
+}
+button:disabled {
+  opacity: 0.45;
+  transform: none;
+}
+
+/* Secondary: the default glass capsule. */
+:is(.card-action, .lume-modal__button, .cc-button, .wallpaper-page-button,
+    .application-settings__path-button, .wallpaper-preview-button,
+    .tb-card__actions button, .lume-icon-button, .WhGhost, .WhFilter,
+    .WhBack, .island-tools__retry, .settings-frame button.ghost) {
+  position: relative;
+  border: 1px solid var(--lg-rim);
+  border-radius: var(--lg-r-pill);
+  color: var(--lg-text);
+  background-image: linear-gradient(
+    180deg,
+    var(--lg-body-top) 0%,
+    var(--lg-body-bottom) 100%
+  );
+  background-color: var(--lg-tint);
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 24px -14px rgba(0, 0, 0, 0.6);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  overflow: hidden;
+}
+/* The highlight: a soft specular band that slides on hover, the single detail
+   that makes a flat translucent panel read as glass. */
+:is(.card-action, .lume-modal__button, .cc-button, .wallpaper-page-button,
+    .application-settings__path-button, .wallpaper-preview-button,
+    .tb-card__actions button, .lume-icon-button, .WhGhost, .WhFilter,
+    .WhBack, .island-tools__retry)::after {
+  content: "";
+  position: absolute;
+  inset: -40% -10% auto;
+  height: 140%;
+  pointer-events: none;
+  background: radial-gradient(
+    60% 60% at 22% 0%,
+    rgba(255, 255, 255, 0.32),
+    rgba(255, 255, 255, 0) 70%
+  );
+  opacity: 0.7;
+  transition: opacity 0.3s var(--lg-snap), transform 0.5s var(--lg-spring);
+}
+:is(.card-action, .lume-modal__button, .cc-button, .wallpaper-page-button,
+    .application-settings__path-button, .wallpaper-preview-button,
+    .tb-card__actions button, .lume-icon-button, .WhGhost, .WhFilter,
+    .WhBack, .island-tools__retry):hover:not(:disabled) {
+  border-color: var(--lg-rim-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 34px -18px rgba(0, 0, 0, 0.7);
+}
+:is(.card-action, .lume-modal__button, .cc-button, .wallpaper-page-button,
+    .application-settings__path-button, .wallpaper-preview-button,
+    .tb-card__actions button, .lume-icon-button, .WhGhost, .WhFilter,
+    .WhBack, .island-tools__retry):hover:not(:disabled)::after {
+  opacity: 1;
+  transform: translateX(6%) scale(1.06);
+}
+
+/* Primary: accent-filled glass, used for the one committing action on a page. */
+:is(.lume-modal__button--primary, .WhPrimary, .wallpaper-retry, .cc-button--primary) {
+  border: 1px solid rgba(120, 190, 255, 0.55);
+  border-radius: var(--lg-r-pill);
+  color: #fff;
+  background-image: linear-gradient(
+    180deg,
+    rgba(90, 170, 255, 0.95) 0%,
+    rgba(10, 118, 240, 0.92) 55%,
+    rgba(6, 96, 210, 0.95) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 14px 30px -14px rgba(10, 132, 255, 0.75);
+  text-shadow: 0 1px 1px rgba(0, 30, 70, 0.35);
+}
+:is(.lume-modal__button--primary, .WhPrimary, .wallpaper-retry, .cc-button--primary):hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 20px 38px -16px rgba(10, 132, 255, 0.85);
+}
+
+/* Destructive: same glass, red rim. Reads as a warning without a red block. */
+:is(.lume-modal__button--danger, .WhDanger, .cc-button--danger, button.danger) {
+  border-color: rgba(255, 110, 110, 0.45);
+  color: #ffd9d9;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 90, 90, 0.22),
+    rgba(190, 40, 40, 0.26)
+  );
+}
+:is(.lume-modal__button--danger, .WhDanger, .cc-button--danger, button.danger):hover:not(:disabled) {
+  border-color: rgba(255, 130, 130, 0.7);
+  color: #fff;
+}
+
+/* Icon-only round buttons keep a circle and lose the label padding. */
+:is(.lume-icon-button, .cc-tile__more) {
+  border-radius: 50%;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
+/* ----------------------------------------------------- segmented control */
+/* iOS segmented control: a recessed glass track, a raised glass thumb. */
+.HomeModuleTabs,
+.island-appearance__segments {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+  gap: 0;
+  border: 1px solid var(--lg-rim);
+  border-radius: var(--lg-r-pill);
+  background-color: rgba(10, 12, 18, 0.42);
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.04),
+    rgba(0, 0, 0, 0.10)
+  );
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+:root[data-ui-theme="light-blue"] :is(.HomeModuleTabs, .island-appearance__segments) {
+  background-color: rgba(255, 255, 255, 0.55);
+  box-shadow:
+    inset 0 1px 2px rgba(20, 40, 80, 0.12),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.8);
+}
+.HomeModuleHighlight {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  border-radius: var(--lg-r-pill);
+  background-image: linear-gradient(180deg, #ffffff 0%, #f2f4f8 100%);
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.18),
+    0 6px 14px -6px rgba(0, 0, 0, 0.5),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.06);
+  transition: transform 0.42s var(--lg-spring);
+}
+.module-tab {
+  height: 32px;
+  padding: 0 20px;
+  border-radius: var(--lg-r-pill);
+  color: var(--lg-text-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  background: transparent;
+}
+.module-tab.active {
+  color: #101319;
+}
+.module-tab:hover:not(.active) {
+  color: var(--lg-text);
+}
+:root[data-ui-theme="light-blue"] .module-tab.active {
+  color: #101319;
+}
+
+/* ------------------------------------------------------------- search field */
+.ModuleSearch,
+.WhSearch,
+.island-tools input,
+.settings-frame input[type="text"],
+.settings-frame input[type="number"] {
+  border-radius: var(--lg-r-pill);
+}
+.ModuleSearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  height: 36px;
+  border: 1px solid var(--lg-rim);
+  background-color: rgba(10, 12, 18, 0.40);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.06));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  transition: border-color 0.2s var(--lg-snap), box-shadow 0.3s var(--lg-spring);
+}
+.ModuleSearch:focus-within {
+  border-color: rgba(10, 132, 255, 0.65);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.4),
+    0 0 0 4px var(--lg-accent-soft);
+}
+.ModuleSearch input {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--lg-text);
+  font-size: 13px;
+}
+.ModuleSearch svg {
+  color: var(--lg-text-3);
+}
+
+/* ------------------------------------------------------------------- cards */
+/* The photo texture is replaced by glass. ::before carries the body gradient,
+   ::after the specular sweep, so .OpenButton keeps sitting above both. */
+.Card,
+.wallpaper-card,
+.island-style-card,
+.cc-tile,
+.tb-card {
+  position: relative;
+  border: 1px solid var(--lg-rim);
+  border-radius: var(--lg-r-xl);
+  background-color: var(--lg-tint);
+  box-shadow: var(--lg-shadow-ambient), inset 0 1px 0 var(--lg-specular-top);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  overflow: hidden;
+  transition:
+    transform 0.42s var(--lg-spring),
+    box-shadow 0.42s var(--lg-spring),
+    border-color 0.24s var(--lg-snap);
+}
+.Card::before,
+.wallpaper-card::before,
+.island-style-card::before,
+.cc-tile::before,
+.tb-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(180deg, var(--lg-body-top) 0%, rgba(255, 255, 255, 0.02) 45%, var(--lg-body-bottom) 100%);
+}
+.Card::after,
+.wallpaper-card::after,
+.island-style-card::after,
+.cc-tile::after,
+.tb-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image: radial-gradient(
+    120% 90% at 10% -20%,
+    rgba(255, 255, 255, 0.22),
+    rgba(255, 255, 255, 0) 62%
+  );
+  opacity: 0.85;
+  transition: opacity 0.4s var(--lg-snap);
+}
+.Card:hover,
+.wallpaper-card:hover,
+.island-style-card:hover,
+.cc-tile:hover,
+.tb-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--lg-rim-strong);
+  box-shadow: var(--lg-shadow-float), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+.Card:hover::after,
+.wallpaper-card:hover::after {
+  opacity: 1;
+}
+.Card:focus-within {
+  border-color: rgba(10, 132, 255, 0.7);
+  box-shadow: var(--lg-shadow-float), 0 0 0 4px var(--lg-accent-soft);
+}
+
+.Card .OpenButton {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px 20px 52px;
+}
+.Card .Title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 680;
+  letter-spacing: -0.014em;
+  color: var(--lg-text);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35);
+}
+.Card .Description {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 460;
+  letter-spacing: 0.002em;
+  color: var(--lg-text-2);
+  max-width: 30ch;
+}
+.Card .Toggle {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3;
+}
+
+/* ------------------------------------------------------------------- switch */
+/* iOS switch, rebuilt: recessed track, glassy knob with a real drop shadow. */
+.switch {
+  position: relative;
+  min-width: 42px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lg-r-pill);
+  background-color: rgba(120, 120, 128, 0.32);
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.04));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: background-color 0.28s var(--lg-snap), box-shadow 0.28s var(--lg-snap);
+}
+.switch span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background-image: linear-gradient(180deg, #ffffff, #f0f1f4);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.35),
+    0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  transition: left 0.34s var(--lg-spring), width 0.2s var(--lg-spring);
+}
+.switch:active span {
+  width: 26px;
+}
+.switch.checked {
+  background-color: #34c759;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.06));
+  box-shadow:
+    inset 0 1px 2px rgba(0, 60, 20, 0.35),
+    0 0 0 0.5px rgba(52, 199, 89, 0.35);
+}
+.switch.checked span {
+  left: calc(100% - 24px);
+}
+.switch.checked:active span {
+  left: calc(100% - 28px);
+}
+/* The compact variant inside cards keeps the same physics at a smaller size. */
+.Toggle .switch {
+  min-width: 40px;
+  height: 24px;
+  background-color: rgba(120, 120, 128, 0.30);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.Toggle .switch.checked {
+  background-color: #34c759;
+  box-shadow: inset 0 1px 2px rgba(0, 60, 20, 0.3);
+}
+.Toggle .switch span {
+  width: 20px;
+  height: 20px;
+}
+.Toggle .switch.checked span {
+  left: calc(100% - 22px);
+}
+
+/* --------------------------------------------------------------- containers */
+.MarketShell,
+.settings-frame,
+.settings-card,
+.lume-modal__panel,
+.cc-panel,
+.island-tools {
+  border-radius: var(--lg-r-xl);
+}
+.lume-modal__panel {
+  border: 1px solid var(--lg-rim);
+  background-color: var(--lg-tint);
+  background-image: linear-gradient(180deg, var(--lg-body-top), var(--lg-body-bottom));
+  box-shadow: var(--lg-shadow-float), inset 0 1px 0 var(--lg-specular-top);
+  -webkit-backdrop-filter: blur(38px) saturate(var(--lg-saturate));
+  backdrop-filter: blur(38px) saturate(var(--lg-saturate));
+}
+
+/* Settings rows: hairlines instead of boxes, the way macOS groups them. */
+.setting-row {
+  border-radius: var(--lg-r-md);
+  transition: background-color 0.2s var(--lg-snap);
+}
+.setting-row:hover {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+:root[data-ui-theme="light-blue"] .setting-row:hover {
+  background-color: rgba(20, 40, 80, 0.04);
+}
+
+/* --------------------------------------------------------------- scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+:root[data-ui-theme="light-blue"] * {
+  scrollbar-color: rgba(30, 50, 90, 0.25) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--lg-r-pill);
+  background-clip: padding-box;
+  background-color: rgba(255, 255, 255, 0.22);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.34);
+}
+
+
+/* ------------------------------------------------------- module store rows */
+/* The store is a list, not a grid: same glass, one row high. */
+.WhShell {
+  --wh-line: rgba(255, 255, 255, 0.13);
+  --wh-panel: rgba(22, 25, 34, 0.44);
+  --wh-panel-strong: rgba(30, 34, 46, 0.6);
+  --wh-accent: #0a84ff;
+}
+.WhStoreRow {
+  border-color: var(--lg-rim);
+  border-radius: var(--lg-r-lg);
+  background-color: rgba(20, 23, 32, 0.42);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  backdrop-filter: blur(26px) saturate(170%);
+  transition:
+    transform 0.32s var(--lg-spring),
+    background-color 0.2s var(--lg-snap),
+    border-color 0.2s var(--lg-snap),
+    box-shadow 0.32s var(--lg-spring);
+}
+.WhStoreRow:hover {
+  background-color: rgba(30, 34, 46, 0.56);
+  border-color: var(--lg-rim-strong);
+  transform: translateY(-1px);
+  box-shadow:
+    0 20px 38px -24px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+.WhStoreText strong {
+  color: var(--lg-text);
+  letter-spacing: -0.005em;
+}
+.WhStoreText p {
+  color: var(--lg-text-2);
+}
+.WhBlock {
+  border-radius: var(--lg-r-lg);
+  border-color: var(--lg-rim);
+  background-color: rgba(20, 23, 32, 0.38);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01));
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+}
+.WhInput,
+.WhSelect {
+  border-radius: var(--lg-r-md);
+  border-color: var(--lg-rim);
+  background-color: rgba(12, 14, 20, 0.5);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* ------------------------------------------------------------- motion guard */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
