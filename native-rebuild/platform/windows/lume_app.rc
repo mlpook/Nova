@@ -1,5 +1,7 @@
 #include "lume_resource.h"
-IDI_LUME_APP ICON "../../packaging/lume.ico"
+// Nova's own mark. The Dock reads this resource off the executable, so the
+// tray, every window class and the Dock tile all follow it from here.
+IDI_LUME_APP ICON "../../packaging/nova.ico"
 
 1 VERSIONINFO
  FILEVERSION 1,1,6,0

@@ -624,7 +624,7 @@ try {
 $brandRecords | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $packageRoot 'engine-branding.json') -Encoding utf8
 Complete-PackagePhase 'engine-stage-and-branding'
 $iss = Join-Path $repoRoot 'native-rebuild\packaging\LumeSetup.iss'
-$icon = Join-Path $repoRoot 'native-rebuild\packaging\lume.ico'
+$icon = Join-Path $repoRoot 'native-rebuild\packaging\nova.ico'
 $shutdownHelper = Join-Path $releaseRoot 'LumeSetupShutdown.exe'
 Complete-PackagePhase 'stage-and-source-hashes'
 $notificationIdentityHashArgument = if ($notificationIdentityPackageHash) { $notificationIdentityPackageHash } else { '' }
