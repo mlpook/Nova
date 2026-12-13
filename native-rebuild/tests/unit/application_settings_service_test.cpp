@@ -540,8 +540,9 @@ int main(int argc, char** argv) {
     Check(disabledUpdates.service.State().error == "update-disabled", "repeated disabled operations do not mislabel a compatible source");
     const auto jsonText = SerializeSnapshot(startup.service.State());
     const auto json = nlohmann::json::parse(jsonText);
-    Check(json.size() == 15 && json.at("gamePrograms").is_array() && json.at("uiTheme") == "dark-violet" &&
+    Check(json.size() == 16 && json.at("gamePrograms").is_array() && json.at("uiTheme") == "dark-violet" &&
           json.at("updateReminders").is_boolean() && json.at("updateReminders").get<bool>() &&
+          json.at("panelShortcut").is_number_unsigned() && json.at("panelShortcut").get<unsigned>() == 0 &&
           json.at("version") == 1 && json.at("type") == "app-settings-state" &&
           json.at("revision").is_number_unsigned() && json.at("update").size() == 3 &&
           json.at("dataDirectory").is_string() && json.at("wallpaperDirectory").is_string(),
@@ -572,6 +573,17 @@ int main(int argc, char** argv) {
     Check(scale.service.SetInterfaceScale(50)&&scale.service.State().preferences.interfaceScale==50&&
           DecodePreferences(scale.file.value.bytes).preferences.interfaceScale==50,
           "minimum interface scale is saved and confirmed");
+    Check(scale.service.State().preferences.panelShortcut==0,
+          "older preference files open with no panel shortcut");
+    Check(scale.service.SetPanelShortcut(846)&&scale.service.State().preferences.panelShortcut==846&&
+          DecodePreferences(scale.file.value.bytes).preferences.panelShortcut==846,
+          "the panel shortcut is saved and survives a reread");
+    const auto shortcutBytes=scale.file.value.bytes;
+    for(const unsigned invalid:{78u,5000u})Check(!scale.service.SetPanelShortcut(invalid)&&
+        scale.file.value.bytes==shortcutBytes,"reject a panel shortcut without modifiers or out of range");
+    Check(scale.service.SetPanelShortcut(0)&&DecodePreferences(scale.file.value.bytes).preferences.panelShortcut==0,
+          "zero clears the panel shortcut");
+    Check(scale.service.SetPanelShortcut(846),"panel shortcut can be restored after clearing");
     Check(scale.service.SetLanguage("zh-CN")&&DecodePreferences(scale.file.value.bytes).preferences.interfaceScale==50,
           "other preferences preserve the interface scale");
     Check(scale.service.SetLanguage("zh-TW")&&DecodePreferences(scale.file.value.bytes).preferences.language=="zh-TW",

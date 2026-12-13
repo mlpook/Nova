@@ -417,7 +417,21 @@ int main() {
     Check(text.find("Nova 诊断信息") != std::string::npos && text.find("启动自检") != std::string::npos &&
           text.find("日志位置") != std::string::npos && text.find("TASKBAR-NOTE") != std::string::npos, "copied text has version, self-check, log path and note");
     const auto checks = shell::RunSelfChecks(root);
-    Check(checks.size() == 5, "five self-checks");
+    // The module-engine check joined the original five: a report must never say
+    // everything is fine while every Windhawk mod failed to load. Assert the
+    // whole set by id so a future edit cannot silently drop one either.
+    bool hasRuntime = false, hasWallpaper = false, hasHelpers = false, hasModules = false;
+    bool hasGpuDecode = false, hasTaskbar = false;
+    for (const auto& check : checks) {
+        hasRuntime = hasRuntime || check.id == "runtime";
+        hasWallpaper = hasWallpaper || check.id == "wallpaper";
+        hasHelpers = hasHelpers || check.id == "helpers";
+        hasModules = hasModules || check.id == "modules";
+        hasGpuDecode = hasGpuDecode || check.id == "gpu-decode";
+        hasTaskbar = hasTaskbar || check.id == "taskbar";
+    }
+    Check(hasRuntime && hasWallpaper && hasHelpers && hasModules && hasGpuDecode && hasTaskbar,
+          "self-checks cover the original five plus the module engine");
     for (const auto& check : checks)
         Check(check.status != shell::CheckStatus::Ok || check.id == "gpu-decode", "an empty install folder is never reported OK");
     Check(!shell::ParseDiagnosticReportCommand(LR"({"version":1,"scope":"diagnostic-report","action":"delete"})"), "unknown action");

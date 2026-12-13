@@ -10,6 +10,7 @@ namespace {
 constexpr UINT kTrayMessage = WM_APP + 41;
 constexpr UINT kLoginMessage = WM_APP + 44;
 constexpr UINT_PTR kHeartbeatTimer = 0x7b5;
+constexpr int kShortcutId = 0x7b8;
 constexpr const wchar_t* kTrayClass = lume::window_ids::TrayClass;
 }
 std::optional<TrayAction> MapTrayCommand(UINT command) {
@@ -49,10 +50,12 @@ bool ApplicationTray::ShowNotice(const std::wstring& title, const std::wstring& 
     return Shell_NotifyIconW(NIM_MODIFY,&notice)!=FALSE;
 }
 bool ApplicationTray::Create(HINSTANCE instance, std::function<void(TrayAction)> handler,
-    std::function<void(const std::wstring&)> loginCallback,std::function<void()> heartbeat) {
+    std::function<void(const std::wstring&)> loginCallback,std::function<void()> heartbeat,
+    std::function<void()> hotkey) {
     handler_ = std::move(handler);
     loginCallback_ = std::move(loginCallback);
     heartbeat_ = std::move(heartbeat);
+    hotkey_ = std::move(hotkey);
     WNDCLASSW wc{}; wc.hInstance=instance; wc.lpfnWndProc=WindowProc; wc.lpszClassName=kTrayClass;
     if (!RegisterClassW(&wc) && GetLastError()!=ERROR_CLASS_ALREADY_EXISTS) return false;
     window_=CreateWindowExW(WS_EX_TOOLWINDOW,kTrayClass,L"Nova background",WS_POPUP,0,0,0,0,nullptr,nullptr,instance,this);
@@ -60,8 +63,24 @@ bool ApplicationTray::Create(HINSTANCE instance, std::function<void(TrayAction)>
     if(heartbeat_)SetTimer(window_,kHeartbeatTimer,5000,nullptr);
     return AddIcon();
 }
+bool ApplicationTray::SetShortcut(unsigned code) {
+    if(!window_)return code==0;
+    if(shortcutRegistered_) { UnregisterHotKey(window_,kShortcutId); shortcutRegistered_=false; }
+    shortcutCode_=0;
+    if(code==0)return true;
+    UINT modifiers=MOD_NOREPEAT;
+    if(code/256&1u)modifiers|=MOD_ALT;
+    if(code/256&2u)modifiers|=MOD_CONTROL;
+    if(code/256&4u)modifiers|=MOD_SHIFT;
+    if(code/256&8u)modifiers|=MOD_WIN;
+    shortcutRegistered_=RegisterHotKey(window_,kShortcutId,modifiers,code%256)!=FALSE;
+    if(shortcutRegistered_)shortcutCode_=code;
+    return shortcutRegistered_;
+}
 ApplicationTray::~ApplicationTray() {
     if (!window_) return;
+    if (shortcutRegistered_) UnregisterHotKey(window_, kShortcutId);
+    shortcutRegistered_ = false;
     NOTIFYICONDATAW icon{}; icon.cbSize=sizeof(icon); icon.hWnd=window_; icon.uID=1;
     Shell_NotifyIconW(NIM_DELETE,&icon); DestroyWindow(window_);
 }
@@ -89,6 +108,10 @@ LRESULT CALLBACK ApplicationTray::WindowProc(HWND hwnd,UINT message,WPARAM wpara
     }
     if(message==WM_TIMER&&wparam==kHeartbeatTimer) {
         if(self->heartbeat_)self->heartbeat_();
+        return 0;
+    }
+    if(message==WM_HOTKEY&&static_cast<int>(wparam)==kShortcutId) {
+        if(self->hotkey_)self->hotkey_();
         return 0;
     }
     if (message == lume::window_ids::TrayOpenMessage) { if (self->handler_) self->handler_(TrayAction::Open); return 0; }

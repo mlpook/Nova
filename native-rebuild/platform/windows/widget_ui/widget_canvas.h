@@ -19,6 +19,25 @@ public:
     WidgetCanvas(const WidgetCanvas&)=delete;
     WidgetCanvas& operator=(const WidgetCanvas&)=delete;
     bool Begin(float width,float height,unsigned dpi);
+    // Draws straight into caller-owned premultiplied BGRA memory (typically the
+    // DIB of a layered window), so the finished surface is already where
+    // UpdateLayeredWindow reads it: no readback and no second copy per frame.
+    // `dc` is a memory DC with that DIB selected, `pixels` its base pointer.
+    // FinishOnSurface() then only ends the draw. Returns false, once and for
+    // all, if the platform would rasterise into its own copy instead, so the
+    // caller can stay on Begin/Finish.
+    bool BeginOnSurface(float width,float height,unsigned dpi,void* dc,void* pixels);
+    bool FinishOnSurface();
+    // Why BeginOnSurface last failed: 0 none, 1 refused earlier, 2 no DC target,
+    // 3 cannot bind the DC, 4 the probe pixel did not reach caller memory.
+    int SurfaceError() const;
+    // Draws through a caller-owned hardware context (a Direct2D device context
+    // over a DirectComposition swap chain). Nothing is read back: FinishOnDevice
+    // only ends the draw, and the caller presents.
+    bool BeginOnDevice(void* deviceContext,float width,float height,unsigned dpi);
+    bool FinishOnDevice();
+    // The pixel size Begin/BeginOnSurface use for a DIP size at a DPI.
+    static bool PixelSize(float width,float height,unsigned dpi,unsigned& widthPx,unsigned& heightPx);
     bool Finish(WidgetBitmap&);
     void Text(const std::wstring&,WidgetRect,float size,std::uint32_t rgb=0xffffff,
               float alpha=1,bool semibold=false,WidgetTextAlign align=WidgetTextAlign::Left);

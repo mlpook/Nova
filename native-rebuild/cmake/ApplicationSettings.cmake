@@ -17,7 +17,11 @@ target_include_directories(lume-application-settings-session PUBLIC "${_applicat
 target_compile_features(lume-application-settings-session PUBLIC cxx_std_17)
 target_compile_definitions(lume-application-settings-session PRIVATE
   UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
-target_link_libraries(lume-application-settings-session PRIVATE Threads::Threads winhttp advapi32 user32 bcrypt shell32 ole32 oleaut32 taskschd)
+# preferences_codec.cpp validates panel shortcuts against the shared key
+# whitelist in core/radial/radial_menu.cpp, so this library has to carry
+# lume-core. STATIC libraries propagate PRIVATE links as LINK_ONLY, which is
+# what lets the isolated test executables below resolve the symbol too.
+target_link_libraries(lume-application-settings-session PRIVATE Threads::Threads winhttp advapi32 user32 bcrypt shell32 ole32 oleaut32 taskschd lume-core)
 if(COMMAND lume_enable_native_warnings)
   lume_enable_native_warnings(lume-application-settings-session)
 endif()

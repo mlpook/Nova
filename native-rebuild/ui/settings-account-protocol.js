@@ -20,6 +20,8 @@ export function validAccountCommand(action, fields) {
 
 export function validApplicationSettingsCommand(action, fields) {
   if (action==="removeGame") return exact(fields,["value"]) && integer(fields.value) && fields.value<16;
+  if (action==="panelShortcut")
+    return exact(fields,["value"]) && integer(fields.value) && fields.value>=0 && fields.value<=4095;
   if (["interfaceScale","previewInterfaceScale"].includes(action))
     return exact(fields,["value"]) && Number.isInteger(fields.value) && fields.value>=50 && fields.value<=75;
   if (action === "language")
@@ -68,8 +70,12 @@ export function validApplicationSettingsState(message) {
   const keys=withScale?[...settingsKeys,'interfaceScale']:settingsKeys;
   const pathKeys=withScale?[...withPaths,'interfaceScale']:withPaths;
   const shapes=[settingsKeys,withPaths,keys,pathKeys];
-  const validShapes=hasTheme?shapes.map(shape=>[...shape,"uiTheme"]):shapes;
+  const withTheme=hasTheme?shapes.map(shape=>[...shape,"uiTheme"]):shapes;
+  // 面板快捷键是后加的字段：老宿主不下发它，页面必须两种形状都收。
+  const validShapes=Object.hasOwn(message||{},'panelShortcut')?withTheme.map(shape=>[...shape,'panelShortcut']):withTheme;
   if (!validShapes.some(shape=>exact(message,shape))) return false;
+  if (Object.hasOwn(message||{},'panelShortcut')&&
+    (!Number.isInteger(message.panelShortcut)||message.panelShortcut<0||message.panelShortcut>4095))return false;
   if (withScale && (!Number.isInteger(message.interfaceScale)||message.interfaceScale<50||message.interfaceScale>75))return false;
   if (Object.hasOwn(message||{},"dataDirectory") &&
     !(text(message.dataDirectory, 260) && text(message.wallpaperDirectory, 260))) return false;

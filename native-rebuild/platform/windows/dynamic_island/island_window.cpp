@@ -72,7 +72,10 @@ constexpr int HistoryTabHit = 153, HistoryBackHit = 154, HistoryRowHit = 170;
 constexpr UINT CopyFeedbackDurationMs=1100;
 // Copy pill: verb box, preview slot, and the width both are sized against.
 constexpr float CopyVerbX = 33, CopyVerbWidth = 52;
-constexpr float PreviewFontSize = 11.5f, PreviewMaxWidth = 268;
+// Keep the copied-text chip short and legible. A wide preview stretched the
+// capsule over busy wallpaper and the 0.62 white-on-grey print disappeared in
+// the refraction; a short high-contrast chip reads at a glance.
+constexpr float PreviewFontSize = 12.5f, PreviewMaxWidth = 150;
 constexpr float NoticeWidth = 340, NoticeHeight = 62;
 constexpr UINT NoticeMilliseconds = 9000;
 constexpr UINT NotificationMilliseconds = 10000;
@@ -423,6 +426,35 @@ struct IslandWindow::Impl {
         return GetMonitorInfoW(MonitorFromPoint({0,0},MONITOR_DEFAULTTOPRIMARY),&info)!=FALSE;
     }
     bool Glass() const { return display.material != IslandMaterial::None; }
+    // 玻璃是另一个顶层窗口，由材质线程异步上屏。配置了玻璃却还没上屏（正在准备、
+    // 或已经退化成透明）时，本体必须由这里画，否则整扇窗在那一小段时间完全透明，
+    // 用户看到的就是「打开瞬间闪一下，跟消失一样」。
+    bool GlassPainted() const { return Glass() && glassPresenting; }
+    // 状态只在「连续 300 ms 都不是 Ready」时才真正翻转。采集偶尔缺一帧会让
+    // 状态短暂变成 TransparentFallback，跟着换画法就会在展开动画里闪出一帧
+    // 实心胶囊。返回是否翻转，交给窗口过程决定要不要重画一次。
+    bool RefreshGlassPresenting() {
+        const bool previous = glassPresenting;
+        if (glass.State() == WidgetMaterialState::Ready) {
+            glassPresenting = true;
+            glassMissSince = 0;
+        } else if (!glassPresenting) {
+            glassMissSince = 0;
+        } else if (!glassMissSince) {
+            glassMissSince = GetTickCount64();
+        } else if (GetTickCount64() - glassMissSince >= 300) {
+            glassPresenting = false;
+            // 玻璃掉线后要重新建舞台，下一次展开重新值得等。
+            glassStageWarm = false;
+        }
+        return previous != glassPresenting;
+    }
+    bool glassPresenting = false;
+    ULONGLONG glassMissSince = 0;
+    // 玻璃已经把展开尺寸的舞台建好了吗。展开一次之后画布和缓冲区都不会再缩小
+    //（见 material_engine.cpp 里的 sameExtent / nextSize），所以之后每次点击
+    // 都不用再等，只有重启或玻璃掉线后的第一次展开需要。
+    bool glassStageWarm = false;
     bool AboveApplications() const { return display.topmost || transientLayer; }
     bool Attached() const {return display.shape==IslandShape::Standard;}
     bool Wanted() const { return !suppressed; }  // The idle pill always shows.
@@ -617,6 +649,16 @@ struct IslandWindow::Impl {
     // the same curve, so the capsule's glass follows it on every refresh even
     // when this thread runs a frame late (it repeated a size, then jumped).
     static constexpr float TrajectoryStepMs = 2;
+    // The first expansion after the glass (re)attaches hands it a brand-new
+    // stage: it has to size its swap chain for that extent before its first
+    // frame can be presented. Starting the timeline immediately made the
+    // capsule grow while the glass was still preparing, then snap in a dozen
+    // frames later. Hold the motion for two refreshes so both start on the
+    // same one - any longer and the click reads as the pill hesitating, which
+    // is worse than the single frame it is buying. Only the first expansion
+    // pays it; see glassStageWarm.
+    static constexpr int PreheatMs = 16;
+    bool preheatNext = false;
     struct Motion { float x[6], v[6]; };
     std::vector<Motion> trajectory;
     LONGLONG trajectoryStart = 0;
@@ -710,7 +752,7 @@ struct IslandWindow::Impl {
         }
     }
     void Frame() {
-        const LONGLONG shownAt = NextDisplayQpc();
+        LONGLONG shownAt = NextDisplayQpc();
         auto s = Springs();
         // Something snapped a spring since the last sample: start again from it.
         bool untouched = !trajectory.empty();
@@ -718,8 +760,32 @@ struct IslandWindow::Impl {
         if (untouched) SampleTrajectory(shownAt);
         bool retarget = !untouched || trajectorySpeed!=display.animationSpeed || trajectoryBounce!=display.bounce;
         for (int i = 0; i < 6; ++i) retarget |= s[i]->target != trajectoryTargets[i];
-        if (retarget) BuildTrajectory(shownAt);
-        const bool done = TrajectoryIndex(shownAt) >= static_cast<double>(trajectory.size() - 1);
+        if (retarget) {
+            BuildTrajectory(shownAt);
+            // Building a trajectory costs a few hundred spring steps, and the
+            // glass plays that timeline on its own clock. Anchoring it before
+            // the build let the glass start several frames in while this window
+            // still showed the first one - a mismatch that reads as a flash on
+            // every click. Anchor after the build instead, so both start on the
+            // same refresh.
+            //
+            // The hold is only for the case it exists for: the glass has not
+            // built a stage at the expanded extent yet, so its first frame
+            // would arrive after the pill had already started growing. Once it
+            // has, buffers and canvas stay at that size (neither shrinks any
+            // more), so later clicks start on the same refresh with no hold -
+            // a delay there would just read as the pill hesitating.
+            const bool warm = preheatNext && !glassStageWarm;
+            preheatNext = false;
+            LONGLONG start = NextDisplayQpc();
+            if (warm) {
+                start += static_cast<LONGLONG>(QpcFrequency() / 1000) * PreheatMs;
+                glassStageWarm = true;
+            }
+            trajectoryStart = start;
+            sampled = trajectory.front();
+        }
+        const bool done = TrajectoryIndex(NextDisplayQpc()) >= static_cast<double>(trajectory.size() - 1);
         if (done) {
             StopClock();
             pageFade.Snap(1);
@@ -820,6 +886,23 @@ struct IslandWindow::Impl {
         }
         return true;
     }
+    // 展开的面板磨砂、胶囊保持清透。系数乘在组件设置里的模糊半径上，所以设置页
+    // 的滑块调的仍然是面板的模糊，胶囊永远是它的 1/24（默认 24 时约 1px，就是
+    // 那个彩虹边缘的清透镜）。用时间常数过渡：展开要快，收拢慢一点，免得面板
+    // 还在收缩的时候就已经变透明了。
+    static constexpr float CapsuleBlurFraction = 1.f / 24.f;
+    float FrostScale() {
+        const ULONGLONG now = GetTickCount64();
+        const float dt = frostAt ? static_cast<float>(now - frostAt) / 1000.f : .016f;
+        frostAt = now;
+        const float goal = expanded ? 1.f : CapsuleBlurFraction;
+        const float k = std::clamp(1.f - std::exp(-dt / (expanded ? .06f : .2f)), 0.f, 1.f);
+        frostScale += (goal - frostScale) * k;
+        if (std::fabs(goal - frostScale) < .002f) frostScale = goal;
+        return frostScale;
+    }
+    float frostScale = CapsuleBlurFraction;
+    ULONGLONG frostAt = 0;
     // Glass follows the capsule's live size, radius and fade.
     void SubmitGlass() {
         if (!Glass() || !visible || suppressed) { DetachGlass(); return; }
@@ -830,6 +913,7 @@ struct IslandWindow::Impl {
         p.frosted = display.material == IslandMaterial::Frosted;
         p.opticalProfile = 5u; // One continuous capsule-to-attached outline.
         p.studioScope = lume::platform::windows::glass_scope::DynamicIsland;
+        p.blurScale = FrostScale();
         p.islandShape=std::clamp(shape.x,0.f,1.f);
         p.lightForeground = 1;
         p.reducedMotion = Animations() ? 0u : 1u;
@@ -884,11 +968,11 @@ struct IslandWindow::Impl {
     }
     void FadeImage(const std::shared_ptr<const WidgetBitmap>& image, WidgetRect r, float radius, float alpha) {
         if (alpha <= .01f) return;
-        if (Glass() && alpha < .5f) return;  // Glass has no solid colour to fade into.
+        if (GlassPainted() && alpha < .5f) return;  // Glass has no solid colour to fade into.
         if (image) canvas->ImageBitmap(image, r, alpha);
-        else if (Glass()) canvas->Rounded(r, radius, 0xffffff, .16f);
+        else if (GlassPainted()) canvas->Rounded(r, radius, 0xffffff, .16f);
         else canvas->Rounded(r, radius, 0x2c2c30, 1);
-        if (!Glass() && alpha < .99f) canvas->Rounded(r, radius, 0x000000, 1 - alpha);  // Background is black.
+        if (!GlassPainted() && alpha < .99f) canvas->Rounded(r, radius, 0x000000, 1 - alpha);  // Background is black.
     }
     void Bars(float x, float bottom, float span, int count, float barWidth, float gap, float alpha) {
         const auto& media = view.media;
@@ -1031,7 +1115,7 @@ struct IslandWindow::Impl {
         // On glass a dark grey disc read as a black hole: lighten it like the
         // other hover highlights; on the black capsule it stays a soft grey.
         if (hoverHit == id) {
-            if (Glass()) canvas->Rounded({cx - 20, cy - 18, 40, 36}, 18, 0xffffff, .14f * alpha);
+            if (GlassPainted()) canvas->Rounded({cx - 20, cy - 18, 40, 36}, 18, 0xffffff, .14f * alpha);
             else canvas->Rounded({cx - 20, cy - 18, 40, 36}, 18, 0x2c2c2e, alpha);
         }
         if (id == 2) {
@@ -2649,6 +2733,8 @@ struct IslandWindow::Impl {
         const float w = std::clamp(width.x, 1.f, CanvasWidth), h = std::clamp(height.x, 1.f, CanvasHeight);
         drawnWidth = w;
         drawnHeight = h;
+        // 每帧重新读一次上屏状态：材质线程一准备好就自动交回给玻璃。
+        RefreshGlassPresenting();
         if(!expanded&&width.Settled()&&height.Settled()){
             canvasWidth=480;canvasHeight=260;
         }
@@ -2671,8 +2757,8 @@ struct IslandWindow::Impl {
         const float e = Expansion();
         const float radius = Radius();
         if (shape.x>0) {
-            canvas->Rounded({0,0,w,h},0,0x000000,Glass()?1.f/255:1.f);
-        } else if (Glass()) {
+            canvas->Rounded({0,0,w,h},0,0x000000,GlassPainted()?1.f/255:1.f);
+        } else if (GlassPainted()) {
             // Same as the calendar widget: the material alone, plus a near-invisible
             // fill that keeps blank glass hit-testable.
             canvas->Rounded({0, 0, w, h}, radius, 0x000000, 1.f / 255);
@@ -2696,13 +2782,23 @@ struct IslandWindow::Impl {
             canvas->Text(verb,{CopyVerbX,cy-10,CopyVerbWidth,20},12,0xffffff,opacity,
                 WidgetTextWeight::Medium,WidgetTextAlign::Left);
             if(!copyPreview.empty()){
-                const float previewX=CopyVerbX+CopyVerbWidth+8;
-                canvas->Line(previewX-7,cy-7,previewX-7,cy+7,0xffffff,opacity*.13f,1);
+                const float previewX=CopyVerbX+CopyVerbWidth+10;
                 const float previewWidth=std::max(0.f,w-previewX-14);
                 if(previewWidth>24){
-                    canvas->PushClip({previewX,cy-10,previewWidth,20});
+                    // Upstream marks the copied value with a hairline and nothing
+                    // behind it, which is the right look: a filled chip reads as a
+                    // black slab over bright wallpaper, and even a drop shadow
+                    // leaves a dark rim around the glyphs that looks like dirt on
+                    // glass. Legibility comes from a white bloom and a heavier
+                    // weight instead, so nothing dark is ever painted here.
+                    canvas->Line(previewX-7,cy-7,previewX-7,cy+7,0xffffff,opacity*.16f,1);
+                    canvas->PushClip({previewX,cy-11,previewWidth,22});
+                    canvas->Text(copyPreview,{previewX,cy-10.7f,previewWidth,20},PreviewFontSize,0xffffff,
+                        opacity*.24f,WidgetTextWeight::Normal,WidgetTextAlign::Left);
+                    canvas->Text(copyPreview,{previewX,cy-9.3f,previewWidth,20},PreviewFontSize,0xffffff,
+                        opacity*.24f,WidgetTextWeight::Normal,WidgetTextAlign::Left);
                     canvas->Text(copyPreview,{previewX,cy-10,previewWidth,20},PreviewFontSize,0xffffff,
-                        opacity*.62f,WidgetTextWeight::Normal,WidgetTextAlign::Left);
+                        opacity,WidgetTextWeight::Medium,WidgetTextAlign::Left);
                     canvas->PopClip();
                 }
             }
@@ -2942,6 +3038,9 @@ struct IslandWindow::Impl {
         StopClockFlip();GetLocalTime(&compactData.time);clockFlip.Observe(compactData.time,GetTickCount64(),false);
         if (next && notice && notice->transient && !notificationDetail) ClearNotifications();
         expanded = next;
+        // Opening or closing gives the glass a new stage; let it prepare before
+        // the motion starts (see PreheatMs / glassStageWarm).
+        preheatNext = true;
         if (next) {
             ResetCalendar();
             const auto pages = Pages();
@@ -3124,13 +3223,15 @@ struct IslandWindow::Impl {
     // pixels, so 60 Latin characters can pass while 20 Chinese ones cannot.
     static std::wstring CopyPreviewText(const std::wstring& text) {
         std::wstring out;
-        out.reserve(48);
+        out.reserve(32);
         float used = 0;
         bool clipped = false;
+        // Leave room for the ellipsis so it is actually visible in the chip.
+        const float budget = PreviewMaxWidth - 14.f;
         for (const wchar_t raw : text) {
             const wchar_t ch = (raw == L'\r' || raw == L'\n' || raw == L'\t') ? L' ' : raw;
             const float advance = GlyphAdvance(ch,PreviewFontSize);
-            if (used + advance > PreviewMaxWidth) { clipped = true; break; }
+            if (used + advance > budget) { clipped = true; break; }
             out.push_back(ch);
             used += advance;
         }
@@ -3493,6 +3594,15 @@ struct IslandWindow::Impl {
             self->clock.Consumed();
             if (self->animating) self->Frame();
             return 0;
+        case LumeMaterialStatusChangedMessage: {
+            // 玻璃刚上屏：本体要把垫在下面的「临时实心胶囊」交回去，否则材质
+            // 会被那层实色挡住。退化方向不在这里立刻换画法——单帧采集缺失也会
+            // 报同一个状态，那正是「展开时闪一下」的来源，交给
+            // RefreshGlassPresenting 的滞回判断。
+            if (self->glass.State() != WidgetMaterialState::Ready || self->animating || !self->visible) return 0;
+            if (!self->glassPresenting) self->Place();
+            return 0;
+        }
         case WM_MOUSEWHEEL: self->Wheel(GET_WHEEL_DELTA_WPARAM(w),false,l); return 0;
         // Tilting the wheel or swiping sideways on a touchpad: right moves to the next page.
         case WM_MOUSEHWHEEL: self->Wheel(-GET_WHEEL_DELTA_WPARAM(w),true,l); return 0;

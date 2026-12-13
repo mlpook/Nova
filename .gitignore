@@ -34,3 +34,6 @@ native-rebuild/**/CMakeCache.txt
 *.wh.cpp
 cache/
 
+# 本地抓图/诊断小工具（自用，含本机路径，不入库）
+thumbtest/
+

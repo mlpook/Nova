@@ -1,36 +1,59 @@
 #include "core/application_settings/application_settings.h"
 #include "core/application_settings/json_codec.h"
+#include "core/radial/radial_menu.h"
 #include <algorithm>
 #include <cstring>
 
 namespace lume::application_settings {
+bool ValidPanelShortcut(unsigned code) noexcept {
+    if (code == 0) return true;
+    if (code > MaxShortcutCode) return false;
+    // 同一个 VK 编码在 Dock 唤出、轮盘和面板快捷键之间共用，先复用它的键位白名单。
+    if (!radial::ValidShortcut(code)) return false;
+    // 只有修饰键不够的键组合会抢走前台程序的普通按键。
+    return ((code / 256) & (1u | 2u | 8u)) != 0;
+}
 DecodedPreferences DecodePreferences(std::string_view bytes) noexcept {
     try {
         const auto json = detail::ParseObject(bytes);
         if (!json.contains("version") || !json["version"].is_number_integer())
             return {{}, "preferences-invalid"};
         // Version 3 adds interfaceScale, version 4 adds the interface theme,
-        // and version 5 adds the user-controlled update reminder preference.
+        // version 5 adds the user-controlled update reminder preference, and
+        // version 6 adds the manager panel shortcut.
         if (json["version"] != 1 && json["version"] != 2 && json["version"] != 3 &&
-            json["version"] != 4 && json["version"] != 5)
+            json["version"] != 4 && json["version"] != 5 && json["version"] != 6)
             return {{}, "preferences-version"};
         const bool hasDirectory = json.contains("wallpaperDirectory");
         const bool hasScale = json.contains("interfaceScale");
         const bool hasTheme = json.contains("uiTheme");
         const bool hasUpdateReminders = json.contains("updateReminders");
+        const bool hasPanelShortcut = json.contains("panelShortcut");
         if ((json["version"] >= 3 && (!hasScale || !hasDirectory)) ||
             (json["version"] < 3 && hasScale) || (json["version"] >= 4 && !hasTheme) ||
-            (json["version"] < 4 && hasTheme) || (json["version"] == 5 && !hasUpdateReminders) ||
-            (json["version"] < 5 && hasUpdateReminders)) return {{}, "preferences-invalid"};
+            (json["version"] < 4 && hasTheme) || (json["version"] >= 5 && !hasUpdateReminders) ||
+            (json["version"] < 5 && hasUpdateReminders) ||
+            (json["version"] >= 6 && !hasPanelShortcut) || (json["version"] < 6 && hasPanelShortcut))
+            return {{}, "preferences-invalid"};
         const bool hasGames=json.contains("gamePrograms");
         if (json.size() != 4u + (hasGames ? 1u : 0u) + (hasDirectory ? 1u : 0u) + (hasScale ? 1u : 0u) +
-                (hasTheme ? 1u : 0u) + (hasUpdateReminders ? 1u : 0u) || !json.at("language").is_string() ||
+                (hasTheme ? 1u : 0u) + (hasUpdateReminders ? 1u : 0u) + (hasPanelShortcut ? 1u : 0u) ||
+            !json.at("language").is_string() ||
             !json.at("balancedMode").is_boolean() || !json.at("autostart").is_boolean())
             return {{}, "preferences-invalid"};
         Preferences preferences;
         preferences.language = json["language"].get<std::string>();
         preferences.balancedMode = json["balancedMode"].get<bool>();
         preferences.autostart = json["autostart"].get<bool>();
+        if (hasPanelShortcut) {
+            const auto& shortcut = json.at("panelShortcut");
+            if (!shortcut.is_number_integer()) return {{}, "preferences-invalid"};
+            const auto value = shortcut.get<int>();
+            if (value < 0 || static_cast<unsigned>(value) > MaxShortcutCode ||
+                !ValidPanelShortcut(static_cast<unsigned>(value)))
+                return {{}, "preferences-invalid"};
+            preferences.panelShortcut = static_cast<unsigned>(value);
+        }
         if (hasUpdateReminders) {
             if (!json.at("updateReminders").is_boolean()) return {{}, "preferences-invalid"};
             preferences.updateReminders = json.at("updateReminders").get<bool>();
@@ -72,10 +95,11 @@ DecodedPreferences DecodePreferences(std::string_view bytes) noexcept {
     } catch (...) { return {{}, "preferences-invalid"}; }
 }
 std::string EncodePreferences(const Preferences& preferences) {
-    auto json=nlohmann::json{{"version", 5}, {"language", preferences.language},
+    auto json=nlohmann::json{{"version", 6}, {"language", preferences.language},
         {"balancedMode", preferences.balancedMode}, {"autostart", preferences.autostart},
         {"wallpaperDirectory", preferences.wallpaperDirectory}, {"interfaceScale", preferences.interfaceScale},
-        {"uiTheme", preferences.uiTheme}, {"updateReminders", preferences.updateReminders}};
+        {"uiTheme", preferences.uiTheme}, {"updateReminders", preferences.updateReminders},
+        {"panelShortcut", preferences.panelShortcut}};
     if (!preferences.gamePrograms.empty()) json["gamePrograms"]=preferences.gamePrograms;
     return json.dump();
 }
@@ -84,6 +108,7 @@ std::wstring SerializeSnapshot(const Snapshot& state) {
         {"revision", state.revision}, {"language", state.preferences.language},
         {"balancedMode", state.preferences.balancedMode}, {"autostart", state.preferences.autostart},
         {"updateReminders", state.preferences.updateReminders},
+        {"panelShortcut", state.preferences.panelShortcut},
         {"interfaceScale", state.preferences.interfaceScale}, {"gamePrograms", state.preferences.gamePrograms},
         {"uiTheme", state.preferences.uiTheme},
         {"dataDirectory", state.dataDirectory}, {"wallpaperDirectory", state.wallpaperDirectory},

@@ -26,7 +26,16 @@ struct Preferences {
     std::vector<std::string> gamePrograms;
     std::string uiTheme = "dark-violet";
     bool updateReminders = true;
+    // Global shortcut that toggles the manager panel, encoded like the Dock
+    // summon key: VK + 256 * modifiers with Alt=1, Ctrl=2, Shift=4, Win=8.
+    // Zero means no shortcut. Kept last so existing three-value aggregates in
+    // tests keep their meaning.
+    unsigned panelShortcut = 0;
 };
+// A panel shortcut needs at least one of Ctrl/Alt/Win so it cannot swallow a
+// bare key the foreground app expects. Zero is always valid (= disabled).
+inline constexpr unsigned MaxShortcutCode = 4095;
+bool ValidPanelShortcut(unsigned code) noexcept;
 enum class ReadStatus { Missing, Loaded, Failed };
 struct FileRead {
     ReadStatus status = ReadStatus::Missing;
@@ -123,6 +132,7 @@ public:
     bool SetBalancedMode(bool enabled);
     bool SetAutostart(bool enabled);
     bool SetUpdateReminders(bool enabled);
+    bool SetPanelShortcut(unsigned code);
     bool SetWallpaperDirectory(const std::string& directory);
     bool BeginCheck();
     void FinishCheck(const ManifestResult& result);

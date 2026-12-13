@@ -108,13 +108,27 @@ uint32_t ScopeOfKey(const std::string& key) {
     }
     return dot+1<key.size()&&slot>0&&slot<glass_scope::InstancesPerKind?glass_scope::ForInstance(kind,slot):glass_scope::None;
 }
+// A component without an entry of its own falls back to the shared defaults.
+// The island is the exception: it opens into a full-width panel, and a clear
+// lens (the shared default is blur 1 with no tint) is invisible over a busy
+// wallpaper - the panel looked like the desktop with widgets floating on it,
+// so nobody could tell the glass was there at all. A light frost keeps the
+// refraction at the edges and gives the panel a surface you can see. The
+// page reads and edits these same numbers, so they are only a starting point.
+LumeStudioSettings DefaultFor(uint32_t scope) {
+    LumeStudioSettings settings=LumeStudioSettingsDefaults;
+    if(glass_scope::KindOf(scope)!=glass_scope::DynamicIsland)return settings;
+    settings.blurRadius=24.f;
+    settings.tintAlpha=.06f;
+    return settings;
+}
 }  // namespace
 
 GlassSettingsSession::GlassSettingsSession(std::string path):path_(std::move(path)) {Restore();}
 
 LumeStudioSettings GlassSettingsSession::Current(uint32_t scope) const {
     const auto found=settings_.find(scope);
-    return found==settings_.end()?LumeStudioSettingsDefaults:found->second;
+    return found==settings_.end()?DefaultFor(scope):found->second;
 }
 
 float GlassSettingsSession::Corner(uint32_t scope) const {
@@ -124,7 +138,8 @@ float GlassSettingsSession::Corner(uint32_t scope) const {
 
 void GlassSettingsSession::Apply(uint32_t scope) const {
     const auto found=settings_.find(scope);
-    platform::windows::WidgetMaterialRuntime::SetStudioSettings(scope,found==settings_.end()?nullptr:&found->second);
+    const LumeStudioSettings value=found==settings_.end()?DefaultFor(scope):found->second;
+    platform::windows::WidgetMaterialRuntime::SetStudioSettings(scope,&value);
     const auto corner=corners_.find(scope);
     widget_corner::Set(scope,corner==corners_.end()?nullptr:&corner->second);
 }

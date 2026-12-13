@@ -45,6 +45,21 @@ int main() {
         Check(command && command->action == ApplicationSettingsAction::UpdateReminders &&
               command->flag == (std::wstring_view(value) == L"true"), "update reminder preference is a typed boolean command");
     }
+    // 面板快捷键与 Dock 唤出共用编码：VK + 256 × 修饰键，且必须带 Ctrl/Alt/Win。
+    Check(ParseApplicationSettingsPageJson(
+        LR"({"version":1,"scope":"app-settings","action":"panelShortcut","value":846})").has_value(),
+        "panel shortcut reaches the typed backend");
+    for (const auto* shortcut : {L"2093", L"0"}) {
+        const auto command = ParseApplicationSettingsPageJson(std::wstring(
+            L"{\"version\":1,\"scope\":\"app-settings\",\"action\":\"panelShortcut\",\"value\":") + shortcut + L"}");
+        Check(command && command->action == ApplicationSettingsAction::PanelShortcut &&
+              command->shortcutCode == static_cast<unsigned>(std::stoul(shortcut)),
+              "panel shortcut keeps its exact key code, including the disabled zero");
+    }
+    for (const auto* shortcut : {L"78", L"5000", L"-1", L"1.5", L"true", L"\"846\"", L"null", L"18446744073709551615"})
+        Check(!ParseApplicationSettingsPageJson(std::wstring(
+            L"{\"version\":1,\"scope\":\"app-settings\",\"action\":\"panelShortcut\",\"value\":") + shortcut + L"}"),
+            "reject a panel shortcut without modifiers or out of range");
     for (const auto* input : {
         LR"({"version":1,"scope":"app-settings","action":"language","value":"fr"})",
         LR"({"version":1,"scope":"app-settings","action":"uiTheme","value":"bright-red"})",

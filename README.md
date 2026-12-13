@@ -1,4 +1,7 @@
-# Lume Desktop
+# Nova
+
+> Nova 是基于 [Lume Desktop](https://github.com/HloongDev/Lumedesktop) 的修改版 Windows 桌面美化客户端。
+> 原项目版权归 Lume 作者所有；本仓库按其 AGPL-3.0 条款继续分发，并使用自己的名称与图标。
 
 > **关于本分支**
 >
@@ -17,11 +20,13 @@
 > 依 AGPL-3.0 第 7 条的商标条款，**分发本修改版请使用你自己的名称和图标**，
 > 不要沿用 “Lume” 的名称、标志与图标。
 
-这是 Lume Windows 桌面客户端（壁纸、桌面组件、任务栏、Dock、灵动岛、音乐等）的源码。
+这是 Nova（基于 Lume Desktop）的 Windows 桌面客户端源码，包含壁纸、桌面组件、任务栏、Dock、灵动岛、音乐等模块。
 本次导出的版本和源码提交写在 [`SOURCE-REVISION.txt`](SOURCE-REVISION.txt)。
-源码同步与官网安装包发布分别进行；同版本号也可能包含后续修复，请用源码提交号区分快照。
+源码同步与安装包发布分别进行；同版本号也可能包含后续修复，请用源码提交号区分快照。
 
-**当前公开版本：1.1.6** · [下载 Windows x64 安装包](https://github.com/HloongDev/Lumedesktop/releases/download/v1.1.6/LumeSetup-1.1.6.exe) · [版本说明](https://github.com/HloongDev/Lumedesktop/releases/tag/v1.1.6) · [构建说明](BUILDING.md)
+> **关于发布包**：上游原版（Lume Desktop）的安装包与版本说明在
+> [HloongDev/Lumedesktop releases](https://github.com/HloongDev/Lumedesktop/releases)，
+> 那是**另一个产品**。Nova 自己的构建产物请从本仓库的 Releases 页面获取，两者不要混用。
 
 ## 功能
 
@@ -41,15 +46,16 @@
 
 ## 软件展示
 
-![Lume 桌面组件、启动台与 Dock 界面](showcase/lume-desktop-software-overview.png)
+![Nova 桌面组件、启动台与 Dock 界面](showcase/lume-desktop-software-overview.png)
 
-![Lume Dock 交互演示](showcase/lume-desktop-dock-motion.gif)
+![Nova Dock 交互演示](showcase/lume-desktop-dock-motion.gif)
 
-![Lume 桌面界面交互演示](showcase/lume-desktop-wide-motion.gif)
+![Nova 桌面界面交互演示](showcase/lume-desktop-wide-motion.gif)
 
 ## 许可
 
-Copyright (C) 2026 Lume 作者
+Copyright (C) 2026 Lume 作者（原始项目）
+Copyright (C) 2026 Nova 修改版作者（本仓库新增与修改的部分）
 
 本程序（包括 Lume 作者自己编写的全部代码）按 **GNU Affero General Public License 第 3 版（AGPL-3.0）**
 发布，全文见 [`LICENSE`](LICENSE)。第三方组件保留其原有许可，见下文。

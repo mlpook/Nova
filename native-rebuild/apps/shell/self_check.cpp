@@ -341,6 +341,60 @@ void ApplyTaskbarRuntimeState(SelfCheck& check, const nlohmann::json& modules) {
     if (!evidence.empty() && (check.status != CheckStatus::Ok || hr != 0)) check.detail += "（" + evidence + "）";
 }
 
+namespace {
+int CountRunning(const wchar_t* exeName) {
+    const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return -1;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    int total = 0;
+    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+        if (_wcsicmp(entry.szExeFile, exeName) == 0) ++total;
+    CloseHandle(snapshot);
+    return total;
+}
+}  // namespace
+
+// The engine is a separate program that injects the Windhawk mods into Explorer.
+// Everything above this line checks the shell's own files; without this one the
+// report says 全部正常 while every module silently failed to load.
+SelfCheck Modules(const fs::path& installDirectory) {
+    SelfCheck check{"modules", CheckStatus::Ok, "美化模块", {}, {}};
+    const auto engine = installDirectory / "engine";
+    if (!fs::exists(engine / "windhawk.exe")) {
+        check.status = CheckStatus::Problem;
+        check.detail = "缺少美化引擎 windhawk.exe";
+        check.fix = "请重新解压完整的便携包，或重新安装 Nova。";
+        return check;
+    }
+    std::error_code ec;
+    size_t compiled = 0;
+    for (const auto* arch : {"64", "arm64", "32"}) {
+        const auto folder = engine / "Data" / "Engine" / "Mods" / arch;
+        if (!fs::is_directory(folder, ec)) continue;
+        for (const auto& item : fs::directory_iterator(folder, ec))
+            if (item.path().extension() == ".dll") ++compiled;
+    }
+    const int engines = CountRunning(L"windhawk.exe");
+    const int hosts = CountRunning(L"windhawk-mod.exe");
+    check.detail = "已编译 " + std::to_string(compiled) + " 个模块，正在注入 " + std::to_string((std::max)(hosts, 0)) +
+                   " 个" + (compiled ? "" : "（没有可用模块文件）");
+    if (compiled == 0) {
+        // A fresh install ships no mods on purpose: the store installs them on demand,
+        // so nothing installed is a normal state, not a fault.
+        check.detail = "尚未安装任何模块，可在「美化模块」中浏览并安装";
+    } else if (engines <= 0) {
+        check.status = CheckStatus::Problem;
+        check.detail += "；美化引擎没有运行";
+        check.fix = "请在「美化模块」页重新打开任意模块，Nova 会重新启动引擎。";
+    } else if (hosts <= 0) {
+        check.status = CheckStatus::Unknown;
+        check.detail += "；引擎已启动，模块尚未完成注入";
+        check.fix = "若资源管理器刚重启，请等待几秒后刷新此页。";
+    }
+    return check;
+}
+
 std::vector<SelfCheck> RunSelfChecks(const fs::path& installDirectory, const nlohmann::json& modules) {
     std::vector<SelfCheck> checks;
     const auto guard = [&](SelfCheck (*run)(const fs::path&), const char* id, const char* title) {
@@ -350,6 +404,7 @@ std::vector<SelfCheck> RunSelfChecks(const fs::path& installDirectory, const nlo
     guard(Runtime, "runtime", "运行库（msvcp140 等）");
     guard(Wallpaper, "wallpaper", "动态壁纸播放器");
     guard(Helpers, "helpers", "辅助程序");
+    guard(Modules, "modules", "美化模块");
     try { checks.push_back(GpuDecode()); } catch (...) { checks.push_back({"gpu-decode", CheckStatus::Unknown, "壁纸显卡解码", "检查时出错", {}}); }
     bool transparency = true;
     if (modules.is_object()) {

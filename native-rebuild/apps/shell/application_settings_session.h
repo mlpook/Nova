@@ -28,6 +28,10 @@ struct ApplicationSettingsOptions {
     // Stores a chosen user-data folder for the next launch; the shell owns the
     // persistence so this session stays platform-free.
     std::function<bool(const std::string&)> setDataDirectory;
+    // Registers the manager panel shortcut on the UI thread. Returns false when
+    // Windows refuses the combination, so the page can say it is taken instead
+    // of saving a shortcut that will never fire.
+    std::function<bool(unsigned)> applyPanelShortcut;
 };
 class ApplicationSettingsSession final {
 public:

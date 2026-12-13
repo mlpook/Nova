@@ -394,22 +394,57 @@ Json ShellEnvironment() {
 }
 
 // Software that changes the same desktop, wallpaper or taskbar as Lume.
+// Directory the running shell lives in: our own bundled engine sits next to it and
+// must not be reported as third-party software.
+fs::path SelfDirectory() {
+    wchar_t path[MAX_PATH]{};
+    const auto size = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (!size) return {};
+    return fs::path(std::wstring(path, size)).parent_path();
+}
+
+bool UnderDirectory(const std::wstring& file, const fs::path& directory) {
+    if (directory.empty() || file.empty()) return false;
+    std::error_code error;
+    const auto rel = fs::relative(fs::path(file), directory, error);
+    if (error || rel.empty()) return false;
+    const auto first = rel.begin();
+    return first != rel.end() && *first != L"..";
+}
+
+std::wstring ProcessPath(DWORD pid) {
+    const auto process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return {};
+    wchar_t path[32768]{};
+    DWORD size = 32768;
+    const bool ok = QueryFullProcessImageNameW(process, 0, path, &size) != FALSE;
+    CloseHandle(process);
+    return ok ? std::wstring(path, size) : std::wstring{};
+}
+
 Json RelatedSoftware() {
     static constexpr std::array<const wchar_t*, 22> names{
         L"translucenttb.exe", L"roundedtb.exe", L"taskbarx.exe", L"startallbackcfg.exe", L"explorerpatcher",
         L"windhawk.exe", L"rainmeter.exe", L"wallpaper32.exe", L"wallpaper64.exe", L"lively.exe",
-        L"livelywpf.exe", L"mica", L"fences.exe", L"desktopok.exe", L"mydockfinder.exe", L"nexus.exe",
+        L"livelywpf.exe", L"micaforeveryone", L"fences.exe", L"desktopok.exe", L"mydockfinder.exe", L"nexus.exe",
         L"objectdock.exe", L"rocketdock.exe", L"winstep", L"stardock", L"displayfusion.exe", L"msi afterburner"};
     Json result = Json::array();
     const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return result;
+    const auto self = SelfDirectory();
     PROCESSENTRY32W entry{};
     entry.dwSize = sizeof(entry);
     std::set<std::wstring> seen;
     for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
         const auto name = Lower(entry.szExeFile);
+        bool matched = false;
         for (const auto candidate : names)
-            if (Contains(name, candidate) && seen.insert(name).second) result.push_back(Utf8(entry.szExeFile));
+            if (Contains(name, candidate)) { matched = true; break; }
+        if (!matched) continue;
+        // The bundled Windhawk engine is called windhawk.exe. Comparing just the name
+        // flagged Nova against itself, so check where it actually runs from.
+        if (name == L"windhawk.exe" && UnderDirectory(ProcessPath(entry.th32ProcessID), self)) continue;
+        if (seen.insert(name).second) result.push_back(Utf8(entry.szExeFile));
     }
     CloseHandle(snapshot);
     return result;

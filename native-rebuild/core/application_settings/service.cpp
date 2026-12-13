@@ -126,6 +126,7 @@ bool Service::Save(const Preferences& preferences, bool saveAutostart, bool rest
                  decoded.preferences.gamePrograms != preferences.gamePrograms ||
                  decoded.preferences.interfaceScale != preferences.interfaceScale ||
                  decoded.preferences.updateReminders != preferences.updateReminders ||
+                 decoded.preferences.panelShortcut != preferences.panelShortcut ||
                  decoded.preferences.autostart != autostartIntent_)) {
                 Fail("preferences-save");
                 return false;
@@ -228,6 +229,13 @@ bool Service::SetUpdateReminders(bool enabled) {
     if (!Ready()) return false;
     auto next = state_.preferences;
     next.updateReminders = enabled;
+    return Save(next);
+}
+bool Service::SetPanelShortcut(unsigned code) {
+    if (!Ready()) return false;
+    if (!ValidPanelShortcut(code)) { Fail("shortcut-invalid"); return false; }
+    auto next = state_.preferences;
+    next.panelShortcut = code;
     return Save(next);
 }
 bool Service::SetWallpaperDirectory(const std::string& directory) {

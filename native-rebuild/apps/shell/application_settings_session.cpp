@@ -28,6 +28,7 @@ bool SavesPreferences(const Job& job) {
         job.command.action == ApplicationSettingsAction::InterfaceScale ||
         job.command.action == ApplicationSettingsAction::Autostart ||
         job.command.action == ApplicationSettingsAction::UpdateReminders ||
+        job.command.action == ApplicationSettingsAction::PanelShortcut ||
         job.command.action == ApplicationSettingsAction::SetWallpaperDirectory);
 }
 struct UpdateCompletion {
@@ -117,6 +118,7 @@ struct ApplicationSettingsSession::Impl {
     std::string dataRoot, wallpaperRoot;
     std::function<std::string(const std::string&)> wallpaperResolver;
     std::function<bool(const std::string&)> setDataDirectory;
+    std::function<bool(unsigned)> applyPanelShortcut;
     void RefreshPaths() {
         wallpaperRoot = wallpaperResolver ? wallpaperResolver(snapshot.preferences.wallpaperDirectory)
                                           : std::string{};
@@ -133,6 +135,7 @@ struct ApplicationSettingsSession::Impl {
         dataRoot = std::move(options.dataDirectory);
         wallpaperResolver = std::move(options.wallpaperDirectory);
         setDataDirectory = std::move(options.setDataDirectory);
+        applyPanelShortcut = std::move(options.applyPanelShortcut);
         file = options.testPorts.preferencesFile ? std::move(options.testPorts.preferencesFile)
             : windows::CreateApplicationSettingsFile(std::move(options.preferencesPath));
         startup = options.testPorts.startup ? std::move(options.testPorts.startup)
@@ -297,6 +300,7 @@ struct ApplicationSettingsSession::Impl {
         case ApplicationSettingsAction::BalancedMode: service->SetBalancedMode(job.command.flag); break;
         case ApplicationSettingsAction::Autostart: service->SetAutostart(job.command.flag); break;
         case ApplicationSettingsAction::UpdateReminders: service->SetUpdateReminders(job.command.flag); break;
+        case ApplicationSettingsAction::PanelShortcut: service->SetPanelShortcut(job.command.shortcutCode); break;
         case ApplicationSettingsAction::SetWallpaperDirectory:
             service->SetWallpaperDirectory(job.command.directory); break;
         case ApplicationSettingsAction::InterfaceScale:
@@ -477,6 +481,22 @@ std::optional<std::wstring> ApplicationSettingsSession::HandlePage(const ui::App
         auto next=command;
         next.directory=ChooseSettingsPath(owner,Preferences().language=="en" ? L"Select game executable" : L"选择游戏主程序",{},true);
         if (!next.directory.empty()) impl_->Enqueue({false,std::move(next)});
+        return State();
+    }
+    case ApplicationSettingsAction::PanelShortcut: {
+        const auto previous = Preferences().panelShortcut;
+        if (command.shortcutCode == previous) return State();
+        // Register on this thread before the worker writes the file: a combination
+        // another program already owns must not be stored, otherwise the page would
+        // keep showing a shortcut that can never fire.
+        if (impl_->applyPanelShortcut && !impl_->applyPanelShortcut(command.shortcutCode)) {
+            std::lock_guard<std::mutex> lock(impl_->mutex);
+            SetSessionError(impl_->snapshot, "shortcut-unavailable");
+            ++impl_->snapshot.revision;
+            return State();
+        }
+        if (!impl_->Enqueue({false, command}) && impl_->applyPanelShortcut)
+            impl_->applyPanelShortcut(previous);
         return State();
     }
     case ApplicationSettingsAction::RemoveGame:

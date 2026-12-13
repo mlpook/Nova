@@ -22,19 +22,7 @@ public:
     }
     bool Upload(const WidgetBitmap& bitmap,unsigned liveWidth,unsigned liveHeight) {
         if (!dc_ || width_ != bitmap.width || height_ != bitmap.height) {
-            Release();
-            BITMAPINFO info{};
-            info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-            info.bmiHeader.biWidth = static_cast<LONG>(bitmap.width);
-            info.bmiHeader.biHeight = -static_cast<LONG>(bitmap.height);
-            info.bmiHeader.biPlanes = 1;
-            info.bmiHeader.biBitCount = 32;
-            dc_ = CreateCompatibleDC(nullptr);
-            dib_ = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &pixels_, nullptr, 0);
-            if (!dc_ || !dib_ || !pixels_) { Release(); return false; }
-            original_ = SelectObject(dc_, dib_);
-            width_ = bitmap.width;
-            height_ = bitmap.height;
+            if (!Create(bitmap.width, bitmap.height)) return false;
         }
         liveWidth=std::min(liveWidth,bitmap.width);liveHeight=std::min(liveHeight,bitmap.height);
         if (liveWidth==bitmap.width&&liveHeight==bitmap.height) {
@@ -61,6 +49,19 @@ public:
     bool Present(HWND window, const WidgetBitmap& bitmap, const POINT* position = nullptr,
                  BYTE opacity = 255) {
         if (!Upload(bitmap)) return false;
+        return PresentDrawn(window, position, opacity);
+    }
+    // The DIB bits, for diagnostics that need to inspect what was presented.
+    void* Pixels() const { return pixels_; }
+    HDC Dc() const { return dc_; }
+    // Allocates the DIB for a pixel size without copying into it, so a canvas
+    // can draw straight into Pixels().
+    bool Ensure(unsigned width, unsigned height) {
+        if (dc_ && width_ == width && height_ == height) return true;
+        return Create(width, height);
+    }
+    bool PresentDrawn(HWND window, const POINT* position = nullptr, BYTE opacity = 255) {
+        if (!dc_) return false;
         SIZE size{static_cast<LONG>(width_), static_cast<LONG>(height_)};
         POINT source{};
         BLENDFUNCTION blend{AC_SRC_OVER, 0, opacity, AC_SRC_ALPHA};
@@ -80,6 +81,23 @@ public:
         width_ = height_ = 0;
     }
 private:
+    bool Create(unsigned width, unsigned height) {
+        Release();
+        if (!width || !height) return false;
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = static_cast<LONG>(width);
+        info.bmiHeader.biHeight = -static_cast<LONG>(height);
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        dc_ = CreateCompatibleDC(nullptr);
+        dib_ = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &pixels_, nullptr, 0);
+        if (!dc_ || !dib_ || !pixels_) { Release(); return false; }
+        original_ = SelectObject(dc_, dib_);
+        width_ = width;
+        height_ = height;
+        return true;
+    }
     HDC dc_ = nullptr;
     HBITMAP dib_ = nullptr;
     HGDIOBJ original_ = nullptr;

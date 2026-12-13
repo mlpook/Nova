@@ -107,8 +107,12 @@ WallpaperSessionOptions WallpaperOptions(const DesktopApplicationOptions& option
     if(!options.verification)wallpaper.authorizeDownload=std::move(authorize);
     return wallpaper;
 }
-ApplicationSettingsOptions SettingsOptions(const DesktopApplicationOptions& options) {
-    auto settings=options.applicationSettings;settings.verification=options.verification;return settings;
+ApplicationSettingsOptions SettingsOptions(const DesktopApplicationOptions& options,
+    std::function<bool(unsigned)> panelShortcut) {
+    auto settings=options.applicationSettings;
+    settings.verification=options.verification;
+    settings.applyPanelShortcut=std::move(panelShortcut);
+    return settings;
 }
 AccountSessionOptions AccountOptions(const DesktopApplicationOptions& options) {
     auto account=options.accountOptions;account.verification=options.verification;return account;
@@ -511,12 +515,14 @@ struct DesktopApplication::State {
         minimize(instance,this->options.minimizePreferencesPath,
             Notifier(ManagerPage::MinimizeAnimation),
             nullptr,AnimationScope(this->options)),
-        applicationSettings(instance,SettingsOptions(this->options),
+        applicationSettings(instance,SettingsOptions(this->options,
+                [this](unsigned code){return ApplyPanelShortcut(code);}),
             [this](const std::wstring& message){
                 if(!applicationSettings.HasWork()) {
                     const auto settings=applicationSettings.Preferences();
                     window.SetInterfaceScale(settings.interfaceScale);
                     SetGamePreferences(settings);
+                    ReconcilePanelShortcut();
                 }
                 Post(message);
                 if(!exiting){dynamicIsland.SetEnglish(applicationSettings.Preferences().language=="en");lume::platform::windows::TodoSheetWindow::SetEnglish(applicationSettings.Preferences().language=="en");lume::platform::windows::ControlCenterWindow::SetEnglish(applicationSettings.Preferences().language=="en");updateNotifications.SetLanguage(applicationSettings.Preferences().language=="en");updateNotifications.Wake();Wake();}
@@ -1912,6 +1918,29 @@ struct DesktopApplication::State {
         else {opening=true;Wake();}
     }
     void CloseManager(){materialPermission.Cancel();radial.CancelCapture();calendar.ForEach([](CalendarSession& session){session.CancelEditor();});window.RequestClose();}
+    // The tray window owns the foreground hotkey, so it survives closing the panel.
+    // Bound once the tray exists; anything chosen before that waits for Reconcile.
+    std::function<bool(unsigned)> panelShortcutHook;
+    unsigned registeredPanelShortcut=0;
+    bool ApplyPanelShortcut(unsigned code){
+        if(!panelShortcutHook)return true;
+        registeredPanelShortcut=code;
+        return panelShortcutHook(code);
+    }
+    // The settings worker only stores the preference, so every settled snapshot is
+    // a chance to make the registration match what is actually saved.
+    void ReconcilePanelShortcut(){
+        if(!panelShortcutHook)return;
+        const auto code=applicationSettings.Preferences().panelShortcut;
+        if(code==registeredPanelShortcut)return;
+        registeredPanelShortcut=code;
+        panelShortcutHook(code);
+    }
+    // 只呼出，不切换：关窗口在这个程序里等于退出，热键绝不能顺手把 Nova 关掉。
+    void SummonManager(){
+        if(exiting)return;
+        Open(navigation.value_or(ManagerPage::Home));
+    }
     void Exit(){
         if(exiting)return;
         exiting=true;materialPermission.Cancel();updateNotifications.Shutdown();applicationSettings.SetUpdateObserver({});reminders.Shutdown();calendar.ForEach([](CalendarSession& session){session.CancelEditor();});
@@ -2013,8 +2042,13 @@ struct DesktopApplication::State {
         ApplicationTray tray;
         const bool trayAvailable=tray.Create(instance,[this](TrayAction action){Tray(action);},
             [this](const std::wstring& callback){if(!exiting){account.HandleCallback(callback);Open(ManagerPage::Account);}},
-            diagnostics::FeatureEnabled?std::function<void()>([this]{ObserveNativeEffects();}):std::function<void()>{});
+            diagnostics::FeatureEnabled?std::function<void()>([this]{ObserveNativeEffects();}):std::function<void()>{},
+            [this]{SummonManager();});
         diagnosticTray=trayAvailable?&tray:nullptr;
+        if(trayAvailable){
+            panelShortcutHook=[&tray](unsigned code){return tray.SetShortcut(code);};
+            ReconcilePanelShortcut();
+        }
         // The tray window lives on this UI thread: it answers the hang probe.
         if(trayAvailable&&!options.verification)lume::platform::windows::diag::StartHangWatch(tray.Window());
         if(trayAvailable&&!options.verification)StartDiagnosticJob(DiagnosticJob::StartupCheck,{});
@@ -2063,7 +2097,7 @@ struct DesktopApplication::State {
         window_layer::balancedPolicy={};
         todos->SetChanged({});
         if(!lifecycle.Shutdown())result=1;
-        diagnosticTray=nullptr;thread=0;CoUninitialize();return result;
+        diagnosticTray=nullptr;panelShortcutHook={};thread=0;CoUninitialize();return result;
     }
     HINSTANCE instance;
     DesktopApplicationOptions options;

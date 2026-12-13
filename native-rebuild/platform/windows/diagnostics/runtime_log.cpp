@@ -92,8 +92,9 @@ void WriteDump(EXCEPTION_POINTERS* exception, const wchar_t* kind) {
     const auto file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file != INVALID_HANDLE_VALUE) {
         MINIDUMP_EXCEPTION_INFORMATION info{GetCurrentThreadId(), exception, FALSE};
-        const auto type = static_cast<MINIDUMP_TYPE>(MiniDumpWithThreadInfo | MiniDumpWithIndirectlyReferencedMemory |
-                                                     MiniDumpScanMemory | MiniDumpWithUnloadedModules);
+        // 线程栈就够定位，附带堆内存会被 WebView2 宿主撑到上百 MB 并触发下面的
+        // 体积上限被整份删掉——那样崩溃反而什么都不剩。
+        const auto type = static_cast<MINIDUMP_TYPE>(MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules);
         const bool written = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file, type,
                                                exception ? &info : nullptr, nullptr, nullptr) != FALSE;
         CloseHandle(file);

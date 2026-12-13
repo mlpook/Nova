@@ -71,7 +71,13 @@ struct LumeMaterialParameters {
     // V9: which set of LumeStudioSettings a liquid glass uses (see
     // LumeMaterialSetStudioSettingsFn). The caller chooses the numbers.
     uint32_t studioScope;
+    // V9 (optional): multiplies that set's blur radius for this window only, so
+    // one component can keep a clear capsule and frost the panel it opens into.
+    // Zero or one leaves the scope's value alone. One value per window, applied
+    // to every frame it presents.
+    float blurScale;
 };
+inline constexpr uint32_t LumeMaterialParametersSize=sizeof(LumeMaterialParameters);
 inline constexpr uint32_t LumeMaterialParametersV8Size=offsetof(LumeMaterialParameters,studioScope);
 inline constexpr uint32_t LumeMaterialParametersV7Size=offsetof(LumeMaterialParameters,islandShape);
 inline constexpr uint32_t LumeMaterialParametersV1Size=offsetof(LumeMaterialParameters,cornerRadius);

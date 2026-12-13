@@ -486,6 +486,10 @@ function render() {
   const whKey = `${state.view}:${windhawkState.page}`;
   const whHost = content.querySelector('.WhEmbed, .WhShell');
   if (whHost && whRenderedKey) whScrollPositions.set(whRenderedKey, whHost.scrollTop);
+  // 顶部的「首页 / 桌面美化」导航每次切页都跟着 content 一起重建，高亮块的滑动
+  // 动画因此每切一次就要从一个刚出生、没有上一帧位置的节点重新开始，看起来
+  // 是"跳"过去而不是滑过去。把这一小块节点留下来接着用。
+  const keptToolbar = content.querySelector('.ModuleToolbar');
   if (state.view !== "music") closeMusicPage();
   if (state.view !== "applicationSettings") applicationSettings.hide();
   stopWallpaperPreview();
@@ -556,6 +560,27 @@ function render() {
     }
   }
   wallpaperScroll.restore(content,state);
+  {
+    const freshToolbar = content.querySelector('.ModuleToolbar');
+    const keptNav = keptToolbar && keptToolbar.querySelector('.HomeModuleTabs');
+    const freshNav = freshToolbar && freshToolbar.querySelector('.HomeModuleTabs');
+    if (keptNav && freshNav) {
+      // 选中态以新生成的节点为准，把它抄到留下来的导航上，再把新节点换掉。
+      const tabs = [...freshNav.querySelectorAll('.module-tab')];
+      [...keptNav.querySelectorAll('.module-tab')].forEach((button, index) => {
+        const next = tabs[index];
+        if (!next) return;
+        button.classList.toggle('active', next.classList.contains('active'));
+        if (next.hasAttribute('aria-current')) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+      });
+      // 没有交互动效模块接手时，高亮块只能靠这句 transform 定位。
+      const highlight = keptNav.querySelector('.HomeModuleHighlight');
+      if (highlight) highlight.style.transform =
+        `translateX(${Math.max(0, tabs.findIndex(tab => tab.classList.contains('active'))) * 100}%)`;
+      freshNav.replaceWith(keptNav);
+    }
+  }
   const whNext = content.querySelector('.WhEmbed, .WhShell');
   if (whNext) {
     whNext.scrollTop = whScrollPositions.get(whKey) || 0;

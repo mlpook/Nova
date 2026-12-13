@@ -6,6 +6,7 @@
 #include "platform/windows/dock/dock_desktop_layer.h"
 #include "platform/windows/dock/frame_clock.h"
 #include "platform/windows/widget_ui/layered_surface.h"
+#include "platform/windows/widget_ui/gpu_surface.h"
 #include "platform/windows/widget_ui/text_fit.h"
 #include "platform/windows/organizer/organizer_drop_target.h"
 #include "platform/windows/organizer/organizer_text.h"
@@ -19,6 +20,7 @@
 #include <windowsx.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <set>
@@ -107,7 +109,7 @@ float DockWindow::Magnification(float distance, float spacing) {
 }
 std::size_t DockWindow::DropSlot(const std::vector<dock::Item>& items, float x, std::size_t skip, float spacing) {
     // Count the other pinned items whose centre lies left of x; before the
-    // first pinned item (over the launchpad or Nova) the slot is 0.
+    // first pinned item (over the launchpad or Lume) the slot is 0.
     std::size_t slot = 0;
     for (std::size_t i = 0; i < items.size(); ++i) {
         if (i == skip || items[i].kind != dock::Kind::Pinned) continue;
@@ -118,7 +120,7 @@ std::size_t DockWindow::DropSlot(const std::vector<dock::Item>& items, float x, 
 }
 
 struct DockWindow::Impl {
-    struct Motion { DockSpring scale{1, 0}, offset, lift; };
+    struct Motion { DockSmooth scale{1}, offset, lift; };
     HINSTANCE instance;
     DockWindowPorts ports;
     HWND icons = nullptr, bar = nullptr;
@@ -249,9 +251,13 @@ struct DockWindow::Impl {
     std::map<std::string, Motion> motion;
     std::vector<float> layoutX;      // animated left edge per item index (bar-relative)
     float barWidth = 0, overlayWidth = 0, barLeft = 0;
-    DockSpring anchor;               // bar left edge (icon-layer DIPs) once the pointer leaves
+    DockSmooth anchor;               // bar left edge (icon-layer DIPs) once the pointer leaves
     POINT overlayOrigin{};
     double lastFrame = 0;
+    // Minimum spacing between painted frames, re-derived from the vblank spacing
+    // of the display the Dock is on (see the FrameMessage handler).
+    double minFrameGap = MinFrameInterval;
+    std::int64_t lastVBlankTick = 0;
     float pointerX = -1e9f, pointerY = -1e9f;
     std::size_t hover = None, pressed = None, dragged = None, dropSlot = 0;
     POINT pressPoint{};
@@ -275,9 +281,15 @@ struct DockWindow::Impl {
     std::size_t discardTarget = None;  // The Recycle Bin under a dragged Dock icon.
     std::string dropCollection;
     DockSpring gap;
-    std::unique_ptr<WidgetCanvas> iconCanvas, barCanvas;
-    WidgetBitmap iconBitmap, barBitmap;
-    LayeredSurface iconSurface, barSurface;
+    std::unique_ptr<WidgetCanvas> iconCanvas;
+    WidgetBitmap iconBitmap;
+    LayeredSurface iconSurface;
+    // Hardware presenter for the icon layer. When this is up, the frame never
+    // touches the CPU: no readback, no DIB, no UpdateLayeredWindow.
+    GpuSurface gpu;
+    bool gpuReady = false;
+    unsigned gpuWidth = 0, gpuHeight = 0;
+    POINT gpuOrigin{INT_MIN, INT_MIN};
     WidgetMaterialRuntime material;
     LumeMaterialParameters lastMaterial{};
     FrameClock clock;
@@ -285,6 +297,182 @@ struct DockWindow::Impl {
     OrganizerDropTarget dropTarget;
     Impl(HINSTANCE i, DockWindowPorts p) : instance(i), ports(std::move(p)) {}
     ~Impl() { Stop(); }
+    // One-off frame-cost benchmark for diagnosing stutter. Dropping a flag file
+    // next to the executable makes the first shown Dock sweep a synthetic
+    // pointer across the row and write Step/Paint timings to %TEMP%; no real
+    // cursor is moved. The flag is removed afterwards, so it never runs twice.
+    bool benchActive = false;
+    double benchStage[9]{};
+    // Geometry last pushed to the bar anchor. A hover sweep changes it on most
+    // frames, so the window is only touched when the numbers really moved.
+    bool barPlaced = false;
+    POINT lastBarOrigin{};
+    SIZE lastBarSize{};
+    // -1 production (WIC bitmap + copy), 0 or 1 force that path for A/B runs.
+    int paintPathForce = -1;
+    // Reference-render mode for the GPU comparison: draw the frame but present
+    // nothing, because the window has no layered surface to present to.
+    bool benchRenderOnly = false;
+    // Pacing probe. dock-pace.flag makes the Dock hover a synthetic pointer for
+    // ~3 s through the real frame clock (latch + gate + paint) and record the
+    // achieved frame interval, which is the only way to tell whether the gate
+    // really reaches the display rate instead of taking every other vblank.
+    bool paceActive = false;
+    double paceStart = 0, paceLast = 0, paceWork = 0;
+    std::vector<std::pair<double, double>> paceGaps;  // interval, work spent on the frame that ended it
+    void MaybePace() {
+        wchar_t exe[MAX_PATH]{};
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        std::wstring flag(exe);
+        const auto slash = flag.find_last_of(L"\\/");
+        flag = (slash == std::wstring::npos ? std::wstring() : flag.substr(0, slash + 1)) + L"dock-pace.flag";
+        if (GetFileAttributesW(flag.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+        DeleteFileW(flag.c_str());
+        paceActive = true;
+        paceStart = paceLast = 0;
+        paceGaps.clear();
+    }
+    void PaceFrame() {
+        const double now = AnimationSeconds();
+        if (!paceStart) { paceStart = now; paceLast = 0; }
+        if (now - paceStart > 3.0) {
+            paceActive = false;
+            hovering = false;
+            pointerX = -1e9f;
+            wchar_t temp[MAX_PATH]{};
+            GetTempPathW(MAX_PATH, temp);
+            if (FILE* f = _wfopen((std::wstring(temp) + L"lume_dock_pace.csv").c_str(), L"w")) {
+                fprintf(f, "gap_us,work_us\n");
+                for (const auto& sample : paceGaps) fprintf(f, "%.0f,%.0f\n", sample.first * 1e6, sample.second * 1e6);
+                fclose(f);
+            }
+            return;
+        }
+        if (paceLast > 0) paceGaps.push_back({now - paceLast, paceWork});
+        paceLast = now;
+        hovering = true;
+        const double phase = std::fmod(now - paceStart, 1.2) / 1.2;
+        const float sweep = static_cast<float>(phase < .5 ? phase * 2 : (1 - phase) * 2);
+        pointerX = RestAnchor() + sweep * std::max(1.f, RestWidth());
+    }
+    void MaybeBenchmark() {
+        wchar_t exe[MAX_PATH]{};
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        std::wstring flag(exe);
+        const auto slash = flag.find_last_of(L"\\/");
+        flag = (slash == std::wstring::npos ? std::wstring() : flag.substr(0, slash + 1)) + L"dock-bench.flag";
+        if (GetFileAttributesW(flag.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+        DeleteFileW(flag.c_str());
+        wchar_t temp[MAX_PATH]{};
+        GetTempPathW(MAX_PATH, temp);
+        std::wstring out = std::wstring(temp) + L"lume_dock_bench.csv";
+        FILE* f = _wfopen(out.c_str(), L"w");
+        if (!f) return;
+        fprintf(f, "#overlay %u x %u px at dpi %u\n", std::lround(Px(overlayWidth)),
+                std::lround(Px(SurfaceDepth)), dpi);
+        fprintf(f, "path,i,pointer,step_us,paint_us,bar_left,bar_width,begin,compose,thumbs,icons,finish,upload,present,slots,glass\n");
+        const float savedX = pointerX, savedY = pointerY;
+        const bool savedHover = hovering;
+        const auto savedDragged = dragged, savedGap = gapSlot;
+        const float savedAnchor = anchor.value;
+        hovering = true; dragged = None; gapSlot = None;
+        benchActive = true;
+        constexpr int Frames = 240;
+        // One pass over the sweep per path so they are compared under identical
+        // conditions. -1 is production, 0/1/2 force layered / DC / GPU. The CPU
+        // readback paths cannot present on a redirection-less window, so a GPU
+        // window measures only itself, and a short throttle keeps the bench from
+        // hammering the composition swap chain far past what a display can take.
+        const auto measure = [&](int force, int frames) {
+            paintPathForce = force;
+            for (int i = 0; i < frames; ++i) {
+                const float t = static_cast<float>(i) / (frames - 1);
+                const float sweep = t < .5f ? t * 2 : (1 - t) * 2;  // there and back
+                pointerX = RestAnchor() + sweep * std::max(1.f, RestWidth());
+                pointerY = Headroom + BarHeight / 2;
+                std::memset(benchStage, 0, sizeof(benchStage));
+                const double a = AnimationSeconds();
+                Step();
+                const double b = AnimationSeconds();
+                Paint();
+                const double c = AnimationSeconds();
+                fprintf(f, "%d,%d,%.2f,%.0f,%.0f,%.2f,%.2f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f\n", paintPathForce, i,
+                        pointerX, (b - a) * 1e6, (c - b) * 1e6, barLeft, barWidth,
+                        benchStage[0] * 1e6, benchStage[1] * 1e6, benchStage[2] * 1e6, benchStage[3] * 1e6,
+                        benchStage[4] * 1e6, benchStage[5] * 1e6, benchStage[6] * 1e6, benchStage[7] * 1e6,
+                        benchStage[8] * 1e6);
+                fflush(f);
+                if (gpuReady) Sleep(4);  // keep the flip queue from saturating
+            }
+        };
+        if (gpuReady) measure(2, 90);
+        else { measure(0, Frames); measure(1, Frames); }
+        // Same frame, both CPU paths, compared pixel for pixel: this is the only
+        // way to tell a real speed-up from GDI batching merely moving the work,
+        // and to catch a path that silently presents the previous frame. Only a
+        // layered window can present those two, so it is skipped on the GPU path.
+        int compared = 0, worstDelta = 0;
+        std::size_t worstMismatch = 0, mismatchTotal = 0;
+        for (int i = 0; !gpuReady && i < 10; ++i) {
+            const float t = static_cast<float>(i) / 9.f;
+            pointerX = RestAnchor() + t * std::max(1.f, RestWidth());
+            pointerY = Headroom + BarHeight / 2;
+            paintPathForce = 0;
+            Step(); Paint();
+            const std::vector<std::uint32_t> expected = iconBitmap.pixels;
+            paintPathForce = 1;
+            Paint();
+            GdiFlush();  // the DC target's output is batched until here
+            const auto* got = static_cast<const std::uint32_t*>(iconSurface.Pixels());
+            if (!got || expected.empty()) continue;
+            const std::size_t count = std::min(expected.size(),
+                static_cast<std::size_t>(iconSurface.Width()) * iconSurface.Height());
+            std::size_t bad = 0;
+            for (std::size_t k = 0; k < count; ++k) {
+                if (expected[k] == got[k]) continue;
+                int d = 0;
+                for (int shift = 0; shift < 32; shift += 8) {
+                    const int left = static_cast<int>((expected[k] >> shift) & 0xff);
+                    const int right = static_cast<int>((got[k] >> shift) & 0xff);
+                    d = std::max(d, left > right ? left - right : right - left);
+                }
+                worstDelta = std::max(worstDelta, d);
+                // Only a visible difference counts: a large channel delta, or
+                // coverage one path has and the other does not (a stale frame).
+                if (d > 8 || ((expected[k] >> 24) == 0) != ((got[k] >> 24) == 0)) ++bad;
+            }
+            mismatchTotal += bad;
+            worstMismatch = std::max(worstMismatch, bad);
+            ++compared;
+        }
+        paintPathForce = -1;
+        benchActive = false;
+        // Proof that the last frame really reached the presented surface.
+        std::size_t covered = 0;
+        if (gpuReady) {
+            gpu.CoveredPixels(&covered);
+        } else {
+            GdiFlush();
+            if (const auto* pixels = static_cast<const std::uint32_t*>(iconSurface.Pixels())) {
+                for (std::size_t n = 0; n < static_cast<std::size_t>(iconSurface.Width()) * iconSurface.Height(); ++n)
+                    if ((pixels[n] >> 24) != 0) ++covered;
+            }
+        }
+        fclose(f);
+        if (FILE* summary = _wfopen(out.c_str(), L"a"))
+        {
+            fprintf(summary, "#surface %ux%u gpu %d covered_px %zu\n",
+                    gpuReady ? gpu.Width() : iconSurface.Width(),
+                    gpuReady ? gpu.Height() : iconSurface.Height(), gpuReady ? 1 : 0, covered);
+            fprintf(summary, "#cmp frames %d mismatch_px %zu worst_frame %zu max_delta %d\n", compared,
+                    mismatchTotal, worstMismatch, worstDelta);
+            fclose(summary);
+        }
+        pointerX = savedX; pointerY = savedY; hovering = savedHover;
+        dragged = savedDragged; gapSlot = savedGap; anchor.value = savedAnchor;
+        Layout();
+        Paint();
+    }
     float Px(float dip) const { return dip * static_cast<float>(dpi) / 96; }
     static constexpr float BaseDepth = Headroom + BarHeight + BottomMargin;
     static constexpr float SurfaceDepth = BaseDepth + IconSize * MaxScale;
@@ -317,19 +505,39 @@ struct DockWindow::Impl {
         wc.lpszClassName = name;
         return RegisterClassExW(&wc) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
     }
+    bool CreateIconWindow(bool composition) {
+        // A composited window needs no redirection surface: that is what lets
+        // DirectComposition blend the premultiplied frame against the desktop.
+        const DWORD exStyle = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE |
+                              (composition ? WS_EX_NOREDIRECTIONBITMAP : WS_EX_LAYERED);
+        icons = CreateWindowExW(exStyle, IconClass, L"Lume Dock", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr,
+                                instance, this);
+        return icons != nullptr;
+    }
     bool Create() {
         if (icons) return true;
         if (!Register(IconClass) || !Register(BarClass)) return false;
-        bar = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, BarClass, L"Nova Dock",
+        // Kept layered on purpose: a layered window with no layered attributes
+        // shows nothing of its own yet still receives DWM thumbnails, which is
+        // exactly what the Dock needs. Do not call UpdateLayeredWindow or
+        // SetLayeredWindowAttributes on it - the first was the per-frame cost,
+        // the second would hide the thumbnails.
+        bar = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, BarClass, L"Lume Dock",
                               WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance, this);
-        icons = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, IconClass, L"Nova Dock", WS_POPUP,
-                                0, 0, 1, 1, nullptr, nullptr, instance, this);
-        if (!bar || !icons) { Stop(); return false; }
+        if (!bar || !CreateIconWindow(true)) { Stop(); return false; }
+        // Start the GPU presenter here, while the window style can still be
+        // changed cheaply: without a composition surface a redirection-less
+        // window shows nothing, so fall back to a layered window instead.
+        gpuReady = gpu.Create(icons, 64, 64);
+        if (!gpuReady) {
+            DestroyWindow(icons);
+            icons = nullptr;
+            if (!CreateIconWindow(false)) { Stop(); return false; }
+        }
         if(!window_layer::Register(icons,window_layer::Kind::Desktop)||
            !window_layer::Register(bar,window_layer::Kind::Desktop,icons)){Stop();return false;}
         desktopLayer.Start(icons, bar);
         iconCanvas = std::make_unique<WidgetCanvas>();
-        barCanvas = std::make_unique<WidgetCanvas>();
         // The organizer also hands files to windows marked as drop receivers.
         // Keep this separate from DesktopShelfProp so pinning leaves its icons in place.
         if (dropTarget.Attach(icons, [this](const OrganizerDropFeedback& feedback) { DragOver(feedback); },
@@ -417,13 +625,68 @@ struct DockWindow::Impl {
         Anchor();
     }
     float Centered() const { return std::max(0.f, (overlayWidth - barWidth) / 2); }
+    // Centred against the *resting* width, never the animated one: centring on
+    // the magnified width made the whole Dock creep towards the screen edge as
+    // the pointer came in, and the anchor itself then moved every frame — a
+    // feedback loop that reads as the bar swimming under the cursor.
     float RestAnchor() const {
-        const float edge = std::max(0.f, overlayWidth - barWidth);
+        const float edge = std::max(0.f, overlayWidth - RestWidth());
         const float center = edge / 2;
         const float progress = std::clamp(look.positionOffset, 0, 50) / 50.f;
         if (look.positionMode == dock::PositionLeft) return center * progress;
         if (look.positionMode == dock::PositionRight) return edge - center * progress;
         return center;
+    }
+    // Rest-layout slot per display order, rebuilt each frame into one buffer.
+    std::vector<WidgetRect> restSlots;
+    std::vector<float> scaleTargets;  // per display slot, target magnification
+    void BuildRestSlots() {
+        restSlots.clear();
+        float x = Padding;
+        for (const auto i : order) {
+            if (i >= items.size()) continue;
+            const float width = ItemWidth(items[i]);
+            restSlots.push_back({x, BarHeight - IconBottom - IconSize, width, IconSize});
+            x += width + Spacing();
+        }
+    }
+    // How much of the requested growth the icon layer can actually show. Beyond
+    // this the surface clips it, which is what looked like an invisible wall.
+    float MagnificationBudget(float pointerRest) const {
+        if (restSlots.size() != order.size()) return 1.f;
+        float growth = 0.f;
+        for (std::size_t n = 0; n < order.size(); ++n) {
+            const auto i = order[n];
+            if (items[i].kind == dock::Kind::Separator) continue;
+            const float target = Magnification(std::abs(pointerRest - (restSlots[n].x + restSlots[n].width / 2)), Spacing());
+            if (target > 1.f) growth += (target - 1.f) * IconSize;
+        }
+        const float room = std::max(0.f, overlayWidth - RestWidth());
+        if (growth <= room || growth <= 0.f) return 1.f;
+        return room / growth;
+    }
+    // Bar position for a pointer at `pointerRest`, computed from the row's
+    // *target* geometry — never the animated one. That makes the bar a pure
+    // function of the cursor: same pointer, same position, no lag and no
+    // feedback loop. The animated scales only decide how large each icon draws,
+    // not where the bar sits.
+    float Rail(float pointerRest) const {
+        const float rest = RestAnchor();
+        if (restSlots.size() != order.size() || scaleTargets.size() != order.size()) return rest;
+        float restX = Padding, idealX = Padding, idealPointer = pointerRest;
+        for (std::size_t n = 0; n < order.size(); ++n) {
+            const auto i = order[n];
+            const float restSpan = ItemWidth(items[i]) + Spacing();
+            const float idealSpan = ItemWidth(items[i], scaleTargets[n]) + Spacing();
+            if (pointerRest <= restX + restSpan || n + 1 == order.size()) {
+                const float t = restSpan > 0.f ? std::clamp((pointerRest - restX) / restSpan, 0.f, 1.f) : 0.f;
+                idealPointer = idealX + t * idealSpan;
+                break;
+            }
+            restX += restSpan;
+            idealX += idealSpan;
+        }
+        return rest + pointerRest - idealPointer;
     }
     // The rest-layout position (bar-relative) shown at animated position q.
     float RestOf(float q) const {
@@ -441,8 +704,12 @@ struct DockWindow::Impl {
         }
         return q;
     }
-    // The bar stays centred; magnified icons widen it evenly on both sides.
-    void Anchor() { barLeft = std::clamp(anchor.value, 0.f, std::max(0.f, overlayWidth - barWidth)); }
+    // A magnified bar can be wider than the icon layer; centring the overflow
+    // (negative left) is better than pinning one end and clipping the other.
+    void Anchor() {
+        const float slack = overlayWidth - barWidth;
+        barLeft = std::clamp(anchor.value, std::min(0.f, slack), std::max(0.f, slack));
+    }
     float Visual(std::size_t i) { return layoutX[i] + motion[Key(items[i])].offset.value; }
     // Changes the display order while keeping every icon where it is on screen.
     void Reorder(std::vector<std::size_t> next) {
@@ -498,17 +765,14 @@ struct DockWindow::Impl {
         case dock::Edge::Right: overlayOrigin = {std::max(info.rcWork.left, info.rcWork.right - height - offset), along}; break;
         default: overlayOrigin = {along, std::max(info.rcWork.top, info.rcWork.bottom - height - offset)}; break;
         }
-        // The bar's content is constant (a near-transparent fill under the glass):
-        // render it once at the widest size and show a slice of it each frame.
-        const auto shape = Physical({0, Headroom, overlayWidth, BarHeight});
-        if (!barCanvas->Begin(shape.width, shape.height, dpi)) return false;
-        barCanvas->Rounded({0, 0, shape.width, shape.height}, 0, 0xffffff, 1.f / 255);
+        // The bar is the glass engine's anchor and the destination of the live
+        // DWM thumbnails; it paints no pixels of its own (see Paint).
         const bool vertical = Vertical();
         const auto stage = vertical ? lume::window_ids::DockVerticalStageProp : lume::window_ids::DockHorizontalStageProp;
         const auto previousStage = vertical ? lume::window_ids::DockHorizontalStageProp : lume::window_ids::DockVerticalStageProp;
         SetPropW(bar, stage, icons);
         RemovePropW(bar, previousStage);
-        return barCanvas->Finish(barBitmap) && barSurface.Upload(barBitmap);
+        return true;
     }
     void RestackVisible() {
         if (!icons || !bar || !visible) return;
@@ -587,15 +851,16 @@ struct DockWindow::Impl {
             return false;
         }
         const float newOrigin = AlongOrigin();
-        anchor = {visible && !horizontalPositionChanged ? oldLeft - newOrigin : RestAnchor(), 0};
+        anchor = {visible && !horizontalPositionChanged ? oldLeft - newOrigin : RestAnchor()};
         order = RestOrder();
         Layout();
-        if (!visible || horizontalPositionChanged) { anchor = {RestAnchor(), 0}; barLeft = RestAnchor(); }
+        if (!visible || horizontalPositionChanged) { anchor = {RestAnchor()}; barLeft = RestAnchor(); }
         for (std::size_t i = 0; i < items.size(); ++i) {
             const auto found = screen.find(Key(items[i]));
             if (found != screen.end()) motion[Key(items[i])].offset.value = found->second - (barLeft + newOrigin + layoutX[i]);
         }
         visible = true;
+        barPlaced = false;  // the window may have been released or re-measured
         // A settings/material refresh can happen while the pointer remains
         // over the Dock. Re-hit-test immediately so the transition never
         // paints one frame with a stale hover target.
@@ -609,6 +874,8 @@ struct DockWindow::Impl {
         }
         RestackVisible();
         Animate();
+        MaybeBenchmark();
+        MaybePace();
         return true;
     }
     void Animate() {
@@ -620,25 +887,44 @@ struct DockWindow::Impl {
         const double now = AnimationSeconds();
         const float dt = std::clamp(static_cast<float>(now - lastFrame), .0005f, .05f);
         lastFrame = now;
-        std::vector<dock::Item> rest;
-        for (const auto i : order) rest.push_back(items[i]);
-        const float pointerRest = layoutX.size() == items.size() ? RestOf(pointerX - barLeft) : -1e9f;
+        BuildRestSlots();
+        // Measured against the resting layout, so the pointer's own coordinate
+        // cannot chase the bar it is moving.
+        const float pointerRest = restSlots.size() == order.size() ? pointerX - RestAnchor() : -1e9f;
+        const bool magnify = hovering && dragged == None && gapSlot == None && restSlots.size() == order.size();
+        const float budget = magnify ? MagnificationBudget(pointerRest) : 1.f;
+        scaleTargets.resize(order.size());
         bool moving = false;
         for (std::size_t n = 0; n < order.size(); ++n) {
             const auto i = order[n];
             auto& m = motion[Key(items[i])];
-            const auto slot = Slot(rest, n, Spacing());
             float target = 1;
             if (i == dragged) target = removing ? 0.f : DragScale;
-            else if (hovering && dragged == None && gapSlot == None && items[i].kind != dock::Kind::Separator)
-                target = Magnification(std::abs(pointerRest - (slot.x + slot.width / 2)), Spacing());
-            moving |= m.scale.Step(target, dt, MagnifyOmega, MagnifyZeta, .0005f, reducedMotion);
-            moving |= m.offset.Step(0, dt, SlideOmega, SlideZeta, .05f, reducedMotion);
-            moving |= m.lift.Step(i == dragged ? DragLift : 0.f, dt, SlideOmega, SlideZeta, .05f, reducedMotion);
+            else if (magnify && items[i].kind != dock::Kind::Separator)
+                target = 1.f + (Magnification(std::abs(pointerRest - (restSlots[n].x + restSlots[n].width / 2)), Spacing()) - 1.f) * budget;
+            scaleTargets[n] = target;
+            if (magnify && i != dragged) {
+                // Magnification is a pure function of the cursor position, the
+                // way the macOS Dock behaves: no easing, so there is nothing to
+                // lag behind, overshoot or settle after the pointer stops.
+                if (m.scale.value != target) { m.scale.value = target; moving = true; }
+            } else {
+                // Entering/leaving and drags still ease, monotonically.
+                moving |= m.scale.Step(target, dt, MagnifyTau, .0004f, reducedMotion);
+            }
+            moving |= m.offset.Step(0, dt, SlideTau, .05f, reducedMotion);
+            moving |= m.lift.Step(i == dragged ? DragLift : 0.f, dt, SlideTau, .05f, reducedMotion);
         }
         moving |= gap.Step(gapSlot == None ? 0.f : 1.f, dt, SlideOmega, SlideZeta, .002f, reducedMotion);
         Layout();
-        moving |= anchor.Step(RestAnchor(), dt, SlideOmega, SlideZeta, .05f, reducedMotion);
+        const float rail = magnify ? Rail(pointerRest) : RestAnchor();
+        if (magnify) {
+            // Hard lock to the target rail. Any spring here reintroduced lag,
+            // and lag is exactly what the cursor feels as the bar swimming.
+            if (anchor.value != rail) { anchor.value = rail; moving = true; }
+        } else {
+            moving |= anchor.Step(rail, dt, SlideTau, .05f, reducedMotion);
+        }
         Anchor();
         return moving;
     }
@@ -646,37 +932,148 @@ struct DockWindow::Impl {
     float BarCornerRadius() const {
         return std::min(widget_corner::Resolve(glass_scope::Dock, static_cast<float>(CornerRadius)), BarHeight / 2.f);
     }
+    // Where the pointer sits on the glass body, in the engine's [-1,1] contact
+    // space. The bar window is a fixed stage that the lens travels inside, so
+    // the lens offset is removed here exactly as it is for the lens rectangle.
+    void LensContact(const WidgetRect& lens, POINT windowOrigin, float& x, float& y) const {
+        POINT cursor{};
+        const float unit = 96.f / static_cast<float>(dpi);
+        if (!GetCursorPos(&cursor)) { x = -.62f; y = -.85f; return; }
+        const float px = static_cast<float>(cursor.x - windowOrigin.x) * unit;
+        const float py = static_cast<float>(cursor.y - windowOrigin.y) * unit;
+        if (px < lens.x || py < lens.y || px >= lens.x + lens.width || py >= lens.y + lens.height) {
+            x = -.62f; y = -.85f; return;
+        }
+        x = (px - lens.x) / (lens.width > 1 ? lens.width : 1) * 2 - 1;
+        y = (py - lens.y) / (lens.height > 1 ? lens.height : 1) * 2 - 1;
+    }
     bool Paint() {
+        const bool bench = benchActive;
+        double mark = bench ? AnimationSeconds() : 0.;
+        const auto lap = [&](int stage) {
+            if (!bench) return;
+            const double next = AnimationSeconds();
+            benchStage[stage] += next - mark;
+            mark = next;
+        };
         if (!icons || !visible || !iconCanvas) return false;
         if (look.reflection) {
             for (auto it = mirrors.begin(); it != mirrors.end();)
                 it = it->second.first.expired() ? mirrors.erase(it) : std::next(it);
         }
-        if (!iconCanvas->Begin(Vertical() ? SurfaceDepth : overlayWidth, Vertical() ? overlayWidth : SurfaceDepth, dpi)) {
+        const float canvasWidth = Vertical() ? SurfaceDepth : overlayWidth;
+        const float canvasHeight = Vertical() ? overlayWidth : SurfaceDepth;
+        // A composited window carries its own content, so the Dock sizes and
+        // places the window itself; UpdateLayeredWindow used to do both as a
+        // side effect. The swap chain must match the window's pixel size.
+        if (gpuReady) {
+            const auto pixelWidth = static_cast<unsigned>(std::lround(Px(canvasWidth)));
+            const auto pixelHeight = static_cast<unsigned>(std::lround(Px(canvasHeight)));
+            if ((pixelWidth != gpuWidth || pixelHeight != gpuHeight) && gpu.Resize(pixelWidth, pixelHeight)) {
+                gpuWidth = pixelWidth;
+                gpuHeight = pixelHeight;
+                gpuOrigin = {INT_MIN, INT_MIN};
+            }
+            if (overlayOrigin.x != gpuOrigin.x || overlayOrigin.y != gpuOrigin.y) {
+                SetWindowPos(icons, nullptr, overlayOrigin.x, overlayOrigin.y,
+                             static_cast<int>(gpuWidth), static_cast<int>(gpuHeight),
+                             SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                gpuOrigin = overlayOrigin;
+            }
+        }
+        // Production draws on the GPU and presents through the compositor. The
+        // two CPU readback paths stay available: the WIC bitmap one as the
+        // fallback when there is no composition surface, the DIB one only for
+        // paintPathForce A/B runs.
+        bool direct = false;
+        if (paintPathForce == 1) {
+            unsigned pixelWidth = 0, pixelHeight = 0;
+            direct = WidgetCanvas::PixelSize(canvasWidth, canvasHeight, dpi, pixelWidth, pixelHeight) &&
+                     iconSurface.Ensure(pixelWidth, pixelHeight) &&
+                     iconCanvas->BeginOnSurface(canvasWidth, canvasHeight, dpi, iconSurface.Dc(),
+                                                iconSurface.Pixels());
+        }
+        bool device = false;
+        if (!direct && gpuReady && (paintPathForce == 2 || paintPathForce < 0)) {
+            device = gpu.BeginDraw(dpi) &&
+                     iconCanvas->BeginOnDevice(gpu.Context(), canvasWidth, canvasHeight, dpi);
+            // There is no layer to fall back to on a redirection-less window, so
+            // a transient device failure skips this frame instead of tearing the
+            // Dock down; the next frame retries.
+            if (!device) return false;
+        }
+        if (!device && !direct && !iconCanvas->Begin(canvasWidth, canvasHeight, dpi)) {
             visible = false; return false;
         }
+        lap(0);  // canvas begin: clear (plus bitmap allocation on the fallback path)
         // A near-transparent body over the bar keeps it hit-testable; the
         // headroom stays fully transparent and passes clicks through.
         const auto body = Physical({barLeft, Headroom, barWidth, BarHeight});
         iconCanvas->Rounded(body, BarCornerRadius(), 0xffffff, 1.f / 255);
-        const auto barRect = ScreenRect(body);
-        const POINT barOrigin{barRect.left, barRect.top};
-        const SIZE barSize{std::lround(Px(body.width)), std::lround(Px(body.height))};
-        if (!barSurface.Compose(bar, barOrigin, barSize)) { visible = false; return false; }
+        // The bar window is the anchor the glass engine measures from, and the
+        // host of the live DWM thumbnails. It paints no pixels of its own - the
+        // material DLL presents the glass from a composition surface it owns -
+        // so the only thing that ever mattered about it was its rectangle.
+        // Moving and resizing it on every frame of a hover sweep (an all-but
+        // transparent UpdateLayeredWindow before, a bare SetWindowPos after) was
+        // measured at 1.2-2.4 ms, more than every other step of the frame put
+        // together, and it forced the glass engine to rebuild its canvas behind
+        // it. Give it the whole bar band once and let the lens travel inside it.
+        const auto stage = Physical({0, Headroom, overlayWidth, BarHeight});
+        const auto stageRect = ScreenRect(stage);
+        const POINT barOrigin{stageRect.left, stageRect.top};
+        const SIZE barSize{stageRect.right - stageRect.left, stageRect.bottom - stageRect.top};
+        if (!barPlaced || barSize.cx != lastBarSize.cx || barSize.cy != lastBarSize.cy ||
+            barOrigin.x != lastBarOrigin.x || barOrigin.y != lastBarOrigin.y) {
+            if (!SetWindowPos(bar, nullptr, barOrigin.x, barOrigin.y, barSize.cx, barSize.cy,
+                              SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER)) {
+                visible = false;
+                return false;
+            }
+            lastBarOrigin = barOrigin;
+            lastBarSize = barSize;
+            barPlaced = true;
+        }
+        // The lens, in the bar window's own coordinates: the window no longer
+        // tracks it, so the material has to be told where the glass really is.
+        const WidgetRect lens{body.x - stage.x, body.y - stage.y, body.width, body.height};
+        lap(1);  // bar anchor: repositioned only when the Dock itself moves
         UpdateThumbnails(barOrigin);
+        lap(2);  // DWM thumbnail sync
         std::size_t labelled = None;
         for (const auto i : order) {
             if (i == dragged) continue;
             DrawItem(i);
             if (i == hover && dragged == None && gapSlot == None && items[i].kind != dock::Kind::Separator) labelled = i;
         }
+        lap(3);  // icon compositing
         if (labelled != None && previewIndex == None) DrawLabel(labelled);
         if (dragged != None) PaintGhost();
-        if (!iconCanvas->Finish(iconBitmap) || !iconSurface.Present(icons, iconBitmap, &overlayOrigin)) {
-            visible = false;
-            return false;
+        if (device) {
+            if (!iconCanvas->FinishOnDevice()) return false;  // retry next frame
+            lap(4);  // canvas EndDraw (the GPU frame is complete here)
+            // A flip-model swap chain hands the drawn buffer over on Present, so
+            // the reference comparison reads it before that happens.
+            if (!benchRenderOnly && !gpu.Present()) return false;
+            lap(6);  // swap chain present
+        } else if (direct) {
+            if (!iconCanvas->FinishOnSurface()) { visible = false; return false; }
+            lap(4);  // canvas EndDraw straight into the DIB
+            if (!iconSurface.PresentDrawn(icons, &overlayOrigin)) { visible = false; return false; }
+            lap(6);
+        } else {
+            if (!iconCanvas->Finish(iconBitmap)) { visible = false; return false; }
+            lap(4);  // canvas EndDraw + WIC CopyPixels
+            // Diagnostics render the same frame twice; the reference path must
+            // not touch the window it cannot present on.
+            if (benchRenderOnly) return true;
+            if (!iconSurface.Upload(iconBitmap)) { visible = false; return false; }
+            lap(5);  // DIB memcpy
+            if (!iconSurface.PresentDrawn(icons, &overlayOrigin)) { visible = false; return false; }
+            lap(6);  // UpdateLayeredWindow
         }
         PublishSlots();
+        lap(7);  // shared-memory slot publish
         if (look.transparent || desktopLayer.Covered()) return true;  // "无": no glass under the icons
         LumeMaterialParameters p;
         std::memset(&p, 0, sizeof(p));
@@ -690,6 +1087,16 @@ struct DockWindow::Impl {
         p.lightForeground = 1;
         // The material measures in the monitor's DIPs, not the zoomed ones.
         p.cornerRadius = BarCornerRadius() * look.iconScale / 100.f;
+        // The bar window is a fixed stage, so the lens travels inside it and has
+        // to be handed over explicitly. The engine scales this rectangle by the
+        // owner's DPI while the layout works in Dock DIPs, which the icon size
+        // setting zooms - hence the ratio, not a plain copy.
+        const float lensScale = static_cast<float>(dpi) / static_cast<float>(monitorDpi ? monitorDpi : 96);
+        p.lensOverride = 1;
+        p.lensX = lens.x * lensScale;
+        p.lensY = lens.y * lensScale;
+        p.lensWidth = lens.width * lensScale;
+        p.lensHeight = lens.height * lensScale;
         p.reducedMotion = reducedMotion;
         // While an icon is dragged (a Dock reorder, or a launchpad item
         // hovering for a drop) the pointer sits on the bar, and a moving
@@ -705,9 +1112,10 @@ struct DockWindow::Impl {
             p.contactX = lastMaterial.contactX;
             p.contactY = lastMaterial.contactY;
         } else {
-            MaterialContact(bar, body.width, body.height, dpi, p.contactX, p.contactY);
+            LensContact(lens, barOrigin, p.contactX, p.contactY);
         }
         SubmitMaterial(material, p, lastMaterial);
+        lap(8);  // glass material submit
         return true;
     }
     void DrawItem(std::size_t i) {
@@ -842,7 +1250,7 @@ struct DockWindow::Impl {
             if (!Register(PreviewClass)) return;
             // Accept input: WS_EX_TRANSPARENT would send preview clicks through.
             preview = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
-                PreviewClass, L"Nova Dock 窗口预览", WS_POPUP, 0, 0, 1, 1, icons, nullptr, instance, this);
+                PreviewClass, L"Lume Dock 窗口预览", WS_POPUP, 0, 0, 1, 1, icons, nullptr, instance, this);
             if (!preview) return;
             window_layer::Register(preview,window_layer::Kind::Popup,icons);
             previewCanvas = std::make_unique<WidgetCanvas>();
@@ -1094,7 +1502,7 @@ struct DockWindow::Impl {
         if (ghost) return true;
         if (!Register(GhostClass)) return false;
         ghost = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_TOPMOST,
-                                GhostClass, L"Nova Dock", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance, this);
+                                GhostClass, L"Lume Dock", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance, this);
         if (!ghost) return false;
         window_layer::Register(ghost,window_layer::Kind::Popup,icons);
         ghostCanvas = std::make_unique<WidgetCanvas>();
@@ -1173,6 +1581,17 @@ struct DockWindow::Impl {
         const auto value = static_cast<float>((vertical != Vertical()) ? GET_Y_LPARAM(l) : GET_X_LPARAM(l)) * 96 / dpi;
         return vertical && (look.edge == dock::Edge::Top || look.edge == dock::Edge::Left) ? SurfaceDepth - value : value;
     }
+    // Along-axis cursor position in DIPs, read straight from the OS. Cheap
+    // (one GetCursorPos + ScreenToClient) and used once per frame so motion is
+    // sampled at paint time rather than at message time.
+    float SamplePointerX() const {
+        POINT cursor{};
+        if (!icons || !GetCursorPos(&cursor)) return pointerX;
+        ScreenToClient(icons, &cursor);
+        const float value = static_cast<float>(Vertical() ? cursor.y : cursor.x) * 96 / dpi;
+        const bool flipped = Vertical() && (look.edge == dock::Edge::Top || look.edge == dock::Edge::Left);
+        return flipped ? SurfaceDepth - value : value;
+    }
     void Pointer(float x, float y) {
         hovering = dragged != None || (y >= Headroom && y <= Headroom + BarHeight && x >= barLeft && x <= barLeft + barWidth) ||
                    (hover != None && y >= Headroom - IconSize * (MaxScale - 1));
@@ -1204,8 +1623,10 @@ struct DockWindow::Impl {
     // layout centred where the bar is now. Animated positions are not used: they
     // still carry hover magnification when a drag starts and skew the slot.
     std::size_t SlotAt(float x, std::size_t skip) const {
-        const float restLeft = barLeft + (barWidth - RestWidth()) / 2;
-        return DropSlot(items, x - restLeft, skip, Spacing());
+        // barLeft already sits at the rest anchor (RestAnchor uses RestWidth),
+        // so it is the rest layout's origin; adding a centring offset again
+        // would shift every drop slot by half the magnified gap.
+        return DropSlot(items, x - barLeft, skip, Spacing());
     }
     std::size_t TargetAt(float x, std::size_t skip) const {
         // Use the current preview order so the insertion threshold follows
@@ -1279,7 +1700,7 @@ struct DockWindow::Impl {
         collectTarget = hit != None && items[hit].kind == dock::Kind::Collection &&
             items[dragged].kind == dock::Kind::Pinned ? hit : None;
         if (collectTarget != None) { discardTarget = None; Animate(); return; }
-        // Pinned icons and Nova can be dropped on the Recycle Bin to leave the Dock.
+        // Pinned icons and Lume can be dropped on the Recycle Bin to leave the Dock.
         discardTarget = hit != None && hit != dragged && AcceptsDrop(hit) &&
             (items[dragged].kind == dock::Kind::Pinned || items[dragged].kind == dock::Kind::Nova ||
              items[dragged].kind == dock::Kind::StartMenu) ? hit : None;
@@ -1288,8 +1709,7 @@ struct DockWindow::Impl {
         const bool wasPinning = pinningRunning;
         if (items[dragged].kind == dock::Kind::Running) {
             const auto divider = std::find_if(items.begin(), items.end(), [](const auto& item) { return item.kind == dock::Kind::Separator; });
-            const float restLeft = barLeft + (barWidth - RestWidth()) / 2;
-            pinningRunning = divider != items.end() && x < restLeft + Slot(items, static_cast<std::size_t>(divider - items.begin()), Spacing()).x;
+            pinningRunning = divider != items.end() && x < barLeft + Slot(items, static_cast<std::size_t>(divider - items.begin()), Spacing()).x;
         }
         const auto target = TargetAt(DraggedCentre(), dragged);
         if (wasPinning != pinningRunning || target != dropSlot) {
@@ -1426,7 +1846,11 @@ struct DockWindow::Impl {
         dropTarget.Detach();
         material.Detach();
         iconSurface.Release();
-        barSurface.Release();
+        gpu.Release();
+        gpuReady = false;
+        gpuWidth = gpuHeight = 0;
+        gpuOrigin = {INT_MIN, INT_MIN};
+        barPlaced = false;
         if (icons) { auto old = icons; icons = nullptr; DestroyWindow(old); }
         if (bar) {
             auto old = bar;
@@ -1436,9 +1860,7 @@ struct DockWindow::Impl {
             DestroyWindow(old);
         }
         iconCanvas.reset();
-        barCanvas.reset();
         iconBitmap = {};
-        barBitmap = {};
         motion.clear();
         layoutX.clear();
         order.clear();
@@ -1455,6 +1877,21 @@ struct DockWindow::Impl {
             // A click on the Dock moves on from a widget lifted over an application.
             if (hwnd == self->icons) desktop_level::Deselect();
             return MA_NOACTIVATE;
+        }
+        if (message == WM_NCHITTEST && hwnd == self->icons && self->gpuReady) {
+            // A layered window hit-tests per pixel, so the transparent headroom
+            // used to be click-through for free. A composited window would take
+            // every click in its rectangle, so let the area outside the Dock's
+            // own band fall through to the desktop again.
+            POINT client{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+            ScreenToClient(hwnd, &client);
+            const float x = static_cast<float>(client.x) * 96 / self->dpi;
+            const float y = static_cast<float>(client.y) * 96 / self->dpi;
+            const float inset = IconSize * (MaxScale - 1);
+            const bool outside = self->Vertical()
+                ? (x < 0 || x > SurfaceDepth || y < 0 || y > self->overlayWidth)
+                : (y < Headroom - inset || y > Headroom + BarHeight || x < 0 || x > self->overlayWidth);
+            return outside ? HTTRANSPARENT : HTCLIENT;
         }
         if (message == WM_WINDOWPOSCHANGING && (hwnd == self->icons || hwnd == self->bar))
             desktop_level::Changing(l);
@@ -1532,11 +1969,32 @@ struct DockWindow::Impl {
         case FrameMessage: {
             self->clock.Consumed();
             if (!self->visible) { self->clock.Pause(); return 0; }
-            // The bitmap path does a software draw, readback and layered-window
-            // update. On high-refresh displays, skip surplus vblanks.
-            if (AnimationSeconds() - self->lastFrame < MinFrameInterval) return 0;
+            // Pace against the display this Dock sits on: one frame per refresh.
+            // The fixed 1/90 gate used to skip every other vblank on a 120 Hz
+            // panel, so a frame that only costs ~4 ms still reached the screen
+            // at 60 fps, and 60 fps on a 120 Hz screen is what reads as "not
+            // smooth" no matter how the motion curve is tuned.
+            const std::int64_t vblank = self->clock.LastVBlank();
+            if (vblank > 0) {
+                if (self->lastVBlankTick > 0 && vblank > self->lastVBlankTick) {
+                    const double spacing = static_cast<double>(vblank - self->lastVBlankTick) * QpcPeriod();
+                    // 0.55 leaves room for scheduler jitter while still rejecting
+                    // a second frame inside the same refresh.
+                    if (spacing > .002 && spacing < .05) self->minFrameGap = spacing * .55;
+                }
+                self->lastVBlankTick = vblank;
+            }
+            if (AnimationSeconds() - self->lastFrame < self->minFrameGap) return 0;
+            if (self->paceActive) self->PaceFrame();
+            // The rail is a pure function of the cursor, so sample the cursor for
+            // this frame instead of using whatever WM_MOUSEMOVE happened to be
+            // queued while the previous frame was painting: that queue lags by a
+            // frame during a fast sweep, and the lag is what the hand feels.
+            if (self->dragged == None && self->pressed == None && !self->paceActive)
+                self->pointerX = self->SamplePointerX();
             const bool moving = self->Step();
             self->Paint();
+            if (self->paceActive) self->paceWork = AnimationSeconds() - self->lastFrame;
             // An open drop gap only needs frames while it springs; DragHover
             // restarts the clock when the slot changes. Keeping it running
             // repainted the whole Dock at the display rate for as long as a

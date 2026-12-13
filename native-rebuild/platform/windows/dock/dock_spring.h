@@ -29,15 +29,39 @@ struct DockSpring {
         return true;
     }
 };
+// Monotonic first-order smoothing. Unlike a spring it keeps no velocity, so a
+// value that tracks a moving target can only approach it — never overshoot, and
+// no residual momentum to rebound when the pointer stops or reverses.
+struct DockSmooth {
+    float value = 0;
+    bool Step(float target, float dt, float tau, float epsilon, bool reducedMotion) {
+        if (reducedMotion || dt <= 0) {
+            const bool moved = value != target;
+            if (reducedMotion) { value = target; return false; }
+            return moved;
+        }
+        const float t = tau > 1e-4f ? tau : 1e-4f;
+        const float next = value + (target - value) * (1.f - std::exp(-dt / t));
+        if (std::abs(target - next) <= epsilon) { value = target; return false; }
+        value = next;
+        return true;
+    }
+};
 // Animation time in seconds from the high-resolution counter. GetTickCount64
 // advances in ~15.6 ms steps, which made fast displays alternate between
 // frozen and jumping frames.
-inline double AnimationSeconds() {
+inline double QpcPeriod() {
     static const double period = [] { LARGE_INTEGER f{}; QueryPerformanceFrequency(&f); return 1.0 / static_cast<double>(f.QuadPart); }();
+    return period;
+}
+inline double AnimationSeconds() {
     LARGE_INTEGER now{};
     QueryPerformanceCounter(&now);
-    return static_cast<double>(now.QuadPart) * period;
+    return static_cast<double>(now.QuadPart) * QpcPeriod();
 }
 // Icon magnification: bouncy, like Nexus. Positions: firmer, like the organizer.
 inline constexpr float MagnifyOmega = 24, MagnifyZeta = .68f, SlideOmega = 26, SlideZeta = .78f;
+// Dock hover uses monotonic smoothing; the spring pair above stays for the
+// Launchpad, whose hover targets do not move with the cursor.
+inline constexpr float MagnifyTau = .016f, SlideTau = .024f;
 }  // namespace lume::platform::windows

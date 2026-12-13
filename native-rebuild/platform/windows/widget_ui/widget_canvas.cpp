@@ -72,10 +72,116 @@ struct WidgetCanvas::State {
     std::vector<Image> frameImages;
     unsigned width=0,height=0,dpi=0;
     bool drawing=false;
+    // True while the render target draws through a DC into caller memory
+    // instead of a WIC-owned bitmap, which lets FinishOnSurface skip the
+    // whole-surface readback.
+    bool memoryBacked=false;
+    void* memoryPixels=nullptr;
+    HDC memoryDc=nullptr;
+    // True while drawing through a caller-owned hardware context (the
+    // DirectComposition path), where nothing is read back after EndDraw.
+    bool deviceBacked=false;
+    // Set once the platform proves it will not rasterise into caller memory, so
+    // the caller never pays for the attempt again.
+    bool surfaceRefused=false;
+    bool bound=false;
+    // Why the last BeginOnSurface failed: 0 none, 1 refused earlier, 2 the DC
+    // target could not be created, 3 the DC could not be bound, 4 the probe
+    // pixel did not land in caller memory.
+    int surfaceError=0;
+    Com<ID2D1DCRenderTarget> dcTarget;
     float scale=1,offsetX=0,offsetY=0;
     unsigned clips=0;
     std::uint64_t generation=0;
     ~State(){if(drawing){while(clips){target->PopAxisAlignedClip();--clips;}target->EndDraw();}}
+    // (Re)creates the ordinary software render target over a WIC-owned bitmap.
+    bool CreateTarget(unsigned w,unsigned h,unsigned newDpi){
+        images.clear();preparedImages.clear();frameImages.clear();
+        brush.Reset();target.Reset();bitmap.Reset();dcTarget.Reset();
+        memoryBacked=false;memoryPixels=nullptr;memoryDc=nullptr;deviceBacked=false;
+        const auto properties=D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED),
+            static_cast<float>(newDpi),static_cast<float>(newDpi));
+        if(FAILED(factories->imaging->CreateBitmap(w,h,GUID_WICPixelFormat32bppPBGRA,WICBitmapCacheOnLoad,bitmap.Put()))||
+           FAILED(factories->draw->CreateWicBitmapRenderTarget(bitmap.value,properties,target.Put()))||
+           FAILED(target->CreateSolidColorBrush(D2D1::ColorF(1,1,1,1),brush.Put()))){
+            brush.Reset();target.Reset();bitmap.Reset();return false;
+        }
+        width=w;height=h;dpi=newDpi;++generation;
+        return true;
+    }
+    // A D2D DC render target draws through GDI into the DIB's own memory, which
+    // is the path that really avoids both the WIC readback and the copy.
+    bool CreateDcTarget(unsigned w,unsigned h,unsigned newDpi,HDC dc,void* pixels){
+        images.clear();preparedImages.clear();frameImages.clear();
+        brush.Reset();target.Reset();bitmap.Reset();dcTarget.Reset();
+        memoryBacked=false;memoryPixels=nullptr;memoryDc=nullptr;deviceBacked=false;
+        const auto properties=D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED),
+            static_cast<float>(newDpi),static_cast<float>(newDpi));
+        if(FAILED(factories->draw->CreateDCRenderTarget(&properties,dcTarget.Put()))){
+            dcTarget.Reset();surfaceError=2;return false;
+        }
+        target.value=dcTarget.value;target.value->AddRef();
+        if(FAILED(target->CreateSolidColorBrush(D2D1::ColorF(1,1,1,1),brush.Put()))){
+            brush.Reset();target.Reset();dcTarget.Reset();surfaceError=2;return false;
+        }
+        width=w;height=h;dpi=newDpi;++generation;
+        memoryBacked=true;memoryPixels=pixels;memoryDc=dc;
+        // A DC target draws nowhere until it is bound to its DC. Binding is
+        // expensive, so it happens here once rather than on every draw: the DC
+        // and its DIB stay valid for as long as this target exists.
+        if(!Bind()){brush.Reset();target.Reset();dcTarget.Reset();memoryBacked=false;memoryDc=nullptr;surfaceError=3;return false;}
+        bound=true;
+        surfaceError=Probe(pixels)?0:4;
+        return surfaceError==0;
+    }
+    bool Bind(){  // a DC target must be re-bound to its memory DC before each draw
+        if(!memoryDc)return true;
+        const RECT area{0,0,static_cast<LONG>(width),static_cast<LONG>(height)};
+        return SUCCEEDED(dcTarget->BindDC(memoryDc,&area));
+    }
+    bool Probe(void* pixels){
+        Com<ID2D1SolidColorBrush> probeBrush;
+        if(FAILED(target->CreateSolidColorBrush(D2D1::ColorF(1,1,1,1),probeBrush.Put())))return false;
+        target->BeginDraw();
+        target->SetTransform(D2D1::Matrix3x2F::Identity());
+        target->Clear(D2D1::ColorF(0,0,0,0));
+        target->FillRectangle(D2D1::RectF(0,0,1,1),probeBrush.value);
+        if(FAILED(target->EndDraw()))return false;
+        // A DC render target emits through GDI, which batches into the DC's
+        // command buffer: the DIB bits only hold this frame after a flush.
+        GdiFlush();
+        const bool hit=(static_cast<std::uint32_t*>(pixels)[0]>>24)!=0;
+        if(hit){
+            target->BeginDraw();
+            target->Clear(D2D1::ColorF(0,0,0,0));
+            target->EndDraw();
+            GdiFlush();
+        }
+        return hit;
+    }
+    // Shared prologue of both Begin variants.
+    void StartDraw(){
+        scale=1;offsetX=offsetY=0;
+        target->BeginDraw();target->SetTransform(D2D1::Matrix3x2F::Identity());target->Clear(D2D1::ColorF(0,0,0,0));
+        for(auto& image:preparedImages)image.used=false;
+        for(auto& image:frameImages)image.used=false;
+        target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);drawing=true;
+    }
+    // Shared epilogue: closes the draw and drops images that were not used.
+    bool EndDraw(){
+        while(clips){target->PopAxisAlignedClip();--clips;}
+        drawing=false;
+        if(FAILED(target->EndDraw())){
+            images.clear();preparedImages.clear();frameImages.clear();target.Reset();brush.Reset();return false;
+        }
+        preparedImages.erase(std::remove_if(preparedImages.begin(),preparedImages.end(),
+            [](const auto& image){return !image.used;}),preparedImages.end());
+        frameImages.erase(std::remove_if(frameImages.begin(),frameImages.end(),
+            [](const auto& image){return !image.used;}),frameImages.end());
+        return true;
+    }
     void Color(std::uint32_t rgb,float alpha){brush->SetColor(D2D1::ColorF(rgb,std::clamp(alpha,0.f,1.f)));}
     IDWriteTextFormat* Format(float size,WidgetTextWeight weight,WidgetTextAlign align,std::wstring_view text,bool serif=false){
         const bool chinese=ui_font::IsChinese(text);
@@ -119,40 +225,79 @@ struct WidgetCanvas::State {
 };
 WidgetCanvas::WidgetCanvas():state_(std::make_unique<State>()){}
 WidgetCanvas::~WidgetCanvas()=default;
-bool WidgetCanvas::Begin(float width,float height,unsigned dpi){
-    auto& s=*state_;
-    if(s.drawing||!dpi||dpi>768||!std::isfinite(width)||!std::isfinite(height)||width<=0||height<=0)return false;
+bool WidgetCanvas::PixelSize(float width,float height,unsigned dpi,unsigned& widthPx,unsigned& heightPx){
+    if(!dpi||dpi>768||!std::isfinite(width)||!std::isfinite(height)||width<=0||height<=0)return false;
     const double pixelWidth=std::round(static_cast<double>(width)*dpi/96),pixelHeight=std::round(static_cast<double>(height)*dpi/96);
     if(pixelWidth<1||pixelHeight<1||pixelWidth>8192||pixelHeight>8192||pixelWidth*pixelHeight>16777216)return false;
+    widthPx=static_cast<unsigned>(pixelWidth);heightPx=static_cast<unsigned>(pixelHeight);
+    return true;
+}
+bool WidgetCanvas::Begin(float width,float height,unsigned dpi){
+    auto& s=*state_;
+    if(s.drawing)return false;
+    unsigned w=0,h=0;if(!PixelSize(width,height,dpi,w,h))return false;
     if(!s.factories){s.factories=AcquireFactories();if(!s.factories)return false;}
-    const auto w=static_cast<unsigned>(pixelWidth),h=static_cast<unsigned>(pixelHeight);
-    if(!s.target.value||s.width!=w||s.height!=h||s.dpi!=dpi){
-        s.images.clear();s.preparedImages.clear();s.frameImages.clear();s.brush.Reset();s.target.Reset();s.bitmap.Reset();
-        auto properties=D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED),static_cast<float>(dpi),static_cast<float>(dpi));
-        if(FAILED(s.factories->imaging->CreateBitmap(w,h,GUID_WICPixelFormat32bppPBGRA,WICBitmapCacheOnLoad,s.bitmap.Put()))||
-           FAILED(s.factories->draw->CreateWicBitmapRenderTarget(s.bitmap.value,properties,s.target.Put()))||
-           FAILED(s.target->CreateSolidColorBrush(D2D1::ColorF(1,1,1,1),s.brush.Put()))){
-            s.brush.Reset();s.target.Reset();s.bitmap.Reset();return false;
+    // A surface-backed target from a previous BeginOnSurface cannot be reused here.
+    if(!s.target.value||s.width!=w||s.height!=h||s.dpi!=dpi||s.memoryBacked){
+        if(!s.CreateTarget(w,h,dpi))return false;
+    }
+    s.StartDraw();
+    return true;
+}
+bool WidgetCanvas::BeginOnSurface(float width,float height,unsigned dpi,void* dc,void* pixels){
+    auto& s=*state_;
+    if(s.drawing||!pixels||!dc)return false;
+    if(s.surfaceRefused){s.surfaceError=s.surfaceError?s.surfaceError:1;return false;}
+    unsigned w=0,h=0;if(!PixelSize(width,height,dpi,w,h))return false;
+    if(!s.factories){s.factories=AcquireFactories();if(!s.factories)return false;}
+    if(!s.target.value||s.width!=w||s.height!=h||s.dpi!=dpi||!s.memoryBacked||
+       s.memoryPixels!=pixels||s.memoryDc!=static_cast<HDC>(dc)){
+        s.bound=false;
+        // A refusal is permanent: the platform will not rasterise into caller
+        // memory, and retrying would rebuild a target on every single frame.
+        if(!s.CreateDcTarget(w,h,dpi,static_cast<HDC>(dc),pixels)){s.surfaceRefused=true;return false;}
+    }
+    if(!s.bound&&!s.Bind()){s.surfaceRefused=true;s.surfaceError=3;return false;}
+    s.StartDraw();
+    return true;
+}
+int WidgetCanvas::SurfaceError() const { return state_->surfaceError; }
+bool WidgetCanvas::BeginOnDevice(void* context,float width,float height,unsigned dpi){
+    auto& s=*state_;
+    if(s.drawing||!context)return false;
+    unsigned w=0,h=0;if(!PixelSize(width,height,dpi,w,h))return false;
+    if(!s.factories){s.factories=AcquireFactories();if(!s.factories)return false;}
+    auto* target=static_cast<ID2D1RenderTarget*>(context);
+    if(!s.deviceBacked||s.target.value!=target||s.width!=w||s.height!=h||s.dpi!=dpi){
+        s.images.clear();s.preparedImages.clear();s.frameImages.clear();
+        s.brush.Reset();s.target.Reset();s.bitmap.Reset();s.dcTarget.Reset();
+        s.memoryBacked=false;s.memoryPixels=nullptr;s.memoryDc=nullptr;s.bound=false;
+        // The context belongs to the caller, so hold our own reference and leave
+        // its DPI and target alone: the presenter set both already.
+        s.target.value=target;s.target.value->AddRef();
+        if(FAILED(s.target->CreateSolidColorBrush(D2D1::ColorF(1,1,1,1),s.brush.Put()))){
+            s.target.Reset();return false;
         }
         s.width=w;s.height=h;s.dpi=dpi;++s.generation;
+        s.deviceBacked=true;
     }
-    s.scale=1;s.offsetX=s.offsetY=0;
-    s.target->BeginDraw();s.target->SetTransform(D2D1::Matrix3x2F::Identity());s.target->Clear(D2D1::ColorF(0,0,0,0));
-    for(auto& image:s.preparedImages)image.used=false;
-    for(auto& image:s.frameImages)image.used=false;
-    s.target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);s.drawing=true;
+    s.StartDraw();
     return true;
+}
+bool WidgetCanvas::FinishOnDevice(){
+    auto& s=*state_;if(!s.drawing||!s.deviceBacked)return false;
+    return s.EndDraw();
+}
+bool WidgetCanvas::FinishOnSurface(){
+    auto& s=*state_;if(!s.drawing||!s.memoryBacked)return false;
+    return s.EndDraw();
 }
 bool WidgetCanvas::Finish(WidgetBitmap& out){
     auto& s=*state_;if(!s.drawing)return false;
-    while(s.clips)PopClip();
-    s.drawing=false;
-    if(FAILED(s.target->EndDraw())){s.images.clear();s.preparedImages.clear();s.frameImages.clear();s.target.Reset();s.brush.Reset();return false;}
-    s.preparedImages.erase(std::remove_if(s.preparedImages.begin(),s.preparedImages.end(),
-        [](const auto& image){return !image.used;}),s.preparedImages.end());
-    s.frameImages.erase(std::remove_if(s.frameImages.begin(),s.frameImages.end(),
-        [](const auto& image){return !image.used;}),s.frameImages.end());
+    if(!s.EndDraw())return false;
+    // A surface-backed target already wrote into the caller's buffer; there is
+    // nothing to copy out of it.
+    if(s.memoryBacked)return true;
     out.width = s.width;
     out.height = s.height;
     // CopyPixels overwrites the entire frame. Keep the existing storage on same-size draws.
@@ -383,10 +528,13 @@ bool WidgetCanvas::ImageBitmap(std::shared_ptr<const WidgetBitmap> pixels,Widget
     bounds.x+=(bounds.width-width)/2;bounds.y+=(bounds.height-height)/2;
     bounds.width=width;bounds.height=height;
     const auto alpha=std::clamp(opacity,0.f,1.f);const auto destination=Rect(bounds);
-    // Icons are cached a little larger than drawn; high-quality cubic keeps
-    // them sharp when scaled down. Older render targets fall back to linear.
+    // Icons are cached a little larger than drawn, so the common case is a
+    // downscale of ~1.1x where linear is visually indistinguishable from cubic.
+    // Cubic costs real CPU time on a software render target: it rasterises at
+    // EndDraw, which put ~1 ms into every animated Dock frame.
     Com<ID2D1DeviceContext> context;
-    if(SUCCEEDED(s.target->QueryInterface(__uuidof(ID2D1DeviceContext),reinterpret_cast<void**>(context.Put())))&&context.value)
+    if(SUCCEEDED(s.target->QueryInterface(__uuidof(ID2D1DeviceContext),reinterpret_cast<void**>(context.Put())))&&context.value&&
+       scale>1.f)
         context->DrawBitmap(found->bitmap->value,&destination,alpha,D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,nullptr,nullptr);
     else s.target->DrawBitmap(found->bitmap->value,destination,alpha,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     return true;

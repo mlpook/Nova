@@ -6,6 +6,7 @@ import {DIAGNOSTICS_ENABLED} from './diagnostics.js';
 import {settingsRange} from './settings-range.js';
 import {mountInterfaceScaleControl} from './interface-scale-control.js';
 import {localizeChinese} from './localization.js';
+import {shortcutFromEvent,shortcutLabel,validRadialShortcut} from './radial.js';
 
 export {validApplicationSettingsState as isApplicationSettingsSnapshot};
 
@@ -51,6 +52,9 @@ const text={
     diagnosticCopied:'诊断摘要已复制，可直接发给 AI 或开发者。',
     diagnosticExported:'诊断包已导出。',diagnosticCleared:'本地诊断记录已清除。',diagnosticClearFailed:'原生记录暂不可清除，请稍后重试。',
     diagnosticClearConfirm:'确定清除问题记录和运行事件吗？',
+    panelShortcut:'呼出面板快捷键',panelShortcutDescription:'在任意程序中按这组按键即可把 Nova 面板叫到前面；需要包含 Ctrl、Alt 或 Win 键。',
+    panelShortcutEmpty:'点击设置快捷键',panelShortcutPress:'按下组合键',panelShortcutClear:'清除快捷键',
+    panelShortcutUnavailable:'这组按键已被其他程序占用，请换一组。',panelShortcutInvalid:'此组合键不可用',
   },
   en:{
     settings:'Settings',categories:'Settings categories',back:'Back',general:'General',user:'User settings',autostart:'Startup',updateReminders:'Update reminders',diagnostics:'Diagnostics & maintenance',support:'Report a problem',about:'About',agreement:'User agreement',
@@ -93,7 +97,10 @@ const text={
     diagnosticFaultDetail:'{component}: {code}{message}{count}',diagnosticReason:' ({reason})',diagnosticFaultMessage:' ({message})',diagnosticRepeat:'; repeated {count} times',
     diagnosticCopied:'Diagnostic summary copied. You can send it to the developer or AI.',
     diagnosticExported:'Diagnostic package exported.',diagnosticCleared:'Local diagnostic records cleared.',
-    diagnosticClearFailed:'Native records could not be cleared. Try again later.',diagnosticClearConfirm:'Clear the issue note and runtime events?',
+    diagnosticClearFailed:'Native records could not be cleared. Try again later.',    diagnosticClearConfirm:'Clear the issue note and runtime events?',
+    panelShortcut:'Show panel shortcut',panelShortcutDescription:'Press this combination in any app to bring the Nova panel to the front. It must include Ctrl, Alt or Win.',
+    panelShortcutEmpty:'Click to set shortcut',panelShortcutPress:'Press shortcut',panelShortcutClear:'Clear shortcut',
+    panelShortcutUnavailable:'Another program already owns this combination. Choose another.',panelShortcutInvalid:'This key combination is unavailable',
   },
 };
 text['zh-TW']=Object.fromEntries(Object.entries(text['zh-CN']).map(([key,value])=>[
@@ -112,6 +119,7 @@ const errorKeys={
   'update-response':'updateInvalid','update-too-large':'updateInvalid','update-redirect':'updateInvalid',
   'update-timeout':'updateTimeout','update-cancelled':'updateCancelled',
   'update-checksum':'updateInvalid','update-cache':'failure','update-installer':'failure','update-install-cancelled':'updateCancelled',
+  'shortcut-unavailable':'panelShortcutUnavailable','shortcut-invalid':'panelShortcutInvalid',
 };
 // 与原 SettingsWindow 相同的 Font Awesome 图标路径。
 const icon=(name,path,width=512)=>`<svg data-icon="${name}" viewBox="0 0 ${width} 512" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
@@ -149,6 +157,12 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     <select data-setting="language"><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option><option value="en">English</option></select></label>
     <div class="application-settings__field"><label class="application-settings__switch-row"><span class="application-settings__label" data-settings-text="autostartLabel"></span>
     <input type="checkbox" role="switch" data-setting="autostart"></label></div>
+    <div class="application-settings__field" data-panel-shortcut-field>
+    <div class="application-settings__label" data-settings-text="panelShortcut"></div>
+    <div class="application-settings__shortcut-row">
+    <button type="button" class="application-settings__shortcut" data-panel-shortcut aria-pressed="false"></button>
+    <button type="button" class="application-settings__shortcut-clear" data-panel-shortcut-clear hidden aria-label=""></button></div>
+    <p class="application-settings__description" data-settings-text="panelShortcutDescription"></p></div>
     <div class="application-settings__field" data-interface-scale-control>
     <div class="application-settings__label" data-settings-text="interfaceScale"></div>
     ${settingsRange('application-interface-scale','缩放比例',75,50,75,'%',true,'app-settings','interfaceScale')}</div>
@@ -199,8 +213,8 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
   host.replaceChildren(root);
   const $=selector=>root.querySelector(selector),panels=[...root.querySelectorAll('[data-settings-panel]')];
   const account=mountAccount($('[data-account-host]'),{bridge,onBusyChange:onAccountBusyChange});
-  let state={revision:-1,language:'zh-CN',balancedMode:true,autostart:true,updateReminders:true,busy:false,error:'',update:{status:'idle',version:'',progress:0}};
-  let confirmed={language:'zh-CN',balancedMode:true,autostart:true,updateReminders:true,interfaceScale:75};
+  let state={revision:-1,language:'zh-CN',balancedMode:true,autostart:true,updateReminders:true,panelShortcut:0,busy:false,error:'',update:{status:'idle',version:'',progress:0}};
+  let confirmed={language:'zh-CN',balancedMode:true,autostart:true,updateReminders:true,interfaceScale:75,panelShortcut:0};
   let section='general',pending=null,localError='',localNotice='',disposed=false,requested=false,
     displayLanguage='zh-CN',pendingDiagnosticClear=null;
   const scroll=new Map();
@@ -216,6 +230,47 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     },
     onCommit:value=>request('interfaceScale',{value}),
   });
+  // 面板快捷键沿用 Dock 唤出与轮盘的编码（VK + 256 × 修饰键），必须带 Ctrl/Alt/Win，
+  // 否则等于从前台程序手里抢走一个普通按键。
+  const validPanelShortcut=code=>Number.isSafeInteger(code)&&code>=0&&
+    (code===0||(validRadialShortcut(code)&&(Math.floor(code/256)&(1|2|8))!==0));
+  const panelShortcutOf=()=>validPanelShortcut(effective('panelShortcut'))?effective('panelShortcut'):0;
+  const panelText=()=>text[effective('language')]||text['zh-CN'];
+  let panelRecording=false,panelCandidate=null;
+  function syncPanelShortcut(busy) {
+    const button=$('[data-panel-shortcut]'),clear=$('[data-panel-shortcut-clear]');
+    if(!button||!clear)return;
+    const code=panelShortcutOf(),t=panelText();
+    if(!panelRecording) {
+      button.textContent=code?shortcutLabel(code):t.panelShortcutEmpty;
+      button.toggleAttribute('data-empty',!code);
+    }
+    syncSettingsControlBusy(button,busy);
+    clear.hidden=!code||panelRecording;
+    clear.disabled=busy;
+    clear.textContent='×';
+    clear.title=t.panelShortcutClear;
+    clear.setAttribute('aria-label',t.panelShortcutClear);
+  }
+  function cancelPanelRecording() {
+    if(!panelRecording)return;
+    panelRecording=false;panelCandidate=null;
+    const button=$('[data-panel-shortcut]');
+    if(button)button.setAttribute('aria-pressed','false');
+    syncPanelShortcut(state.busy||!!pending);
+  }
+  function startPanelRecording() {
+    cancelPanelRecording();
+    const button=$('[data-panel-shortcut]');
+    if(!button||state.revision<0||state.busy||pending)return false;
+    button.focus();
+    if(doc.activeElement!==button)return false;
+    panelRecording=true;panelCandidate=null;
+    button.setAttribute('aria-pressed','true');
+    button.textContent=panelText().panelShortcutPress;
+    syncPanelShortcut(state.busy);
+    return true;
+  }
   function sync() {
     if(disposed) return;
     syncSettingsPending(root,state.revision>=0&&(state.busy||!!pending));
@@ -239,6 +294,7 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     $('[data-settings-path="data"]').textContent=state.dataDirectory || '—';
     $('[data-settings-path="wallpaper"]').textContent=state.wallpaperDirectory || '—';
     syncSettingsControlBusy($('[data-settings-action="chooseWallpaperDirectory"]'),busy);
+    syncPanelShortcut(busy);
     // "updateReminders" is no longer rendered in the lite build, so it is not synced here.
     for(const key of ['language','balancedMode','autostart']) {
       const control=root.querySelector('[data-setting="'+key+'"]');
@@ -406,7 +462,8 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     state={...message,update:{...message.update}};
     // settled 快照始终携带 native 已确认值；回滚失败也必须显示实际值，不能捏造恢复成功。
     if(!message.busy)confirmed={language:message.language,balancedMode:message.balancedMode,
-      autostart:message.autostart,updateReminders:message.updateReminders??true,interfaceScale:message.interfaceScale??75};
+      autostart:message.autostart,updateReminders:message.updateReminders??true,interfaceScale:message.interfaceScale??75,
+      panelShortcut:message.panelShortcut??0};
     if(pending && !message.busy && message.revision>pending.revision)pending=null;
     localError='';sync();
     return true;
@@ -422,6 +479,8 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
       return;
     }
     if(button.dataset.settingsSection) {render(button.dataset.settingsSection);return;}
+    if(button.hasAttribute('data-panel-shortcut')) {startPanelRecording();return;}
+    if(button.hasAttribute('data-panel-shortcut-clear')) {cancelPanelRecording();request('panelShortcut',{value:0});return;}
     if(button.dataset.settingsAction && !button.disabled && button.getAttribute('aria-disabled')!=='true')
       request(button.dataset.settingsAction);
     if(button.dataset.supportAction) {
@@ -513,6 +572,32 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     if(DIAGNOSTICS_ENABLED&&event.target.dataset.diagnosticField && diagnostics) diagnostics.saveNote(readDiagnosticNote());
   };
   const onScroll=event=>{if(event.target.hasAttribute?.('data-settings-panel'))scroll.set(event.target.dataset.settingsPanel,event.target.scrollTop);};
+  // 只有真正的按键组合才算录入：修饰键单独按下不提交，松开主键时才发送。
+  const panelRecorderFocused=()=>{
+    const button=$('[data-panel-shortcut]');
+    return !!button&&panelRecording&&doc.activeElement===button?button:null;
+  };
+  const onShortcutKeyDown=event=>{
+    const button=panelRecorderFocused();
+    if(!button)return;
+    if(event.target!==button){cancelPanelRecording();return;}
+    event.preventDefault();event.stopPropagation();
+    if(event.key==='Escape'){cancelPanelRecording();return;}
+    if(event.repeat||['Alt','Control','Shift','Meta'].includes(event.key))return;
+    const raw=shortcutFromEvent(event),code=raw!==null&&raw!==0&&validPanelShortcut(raw)?raw:null;
+    panelCandidate=code===null?null:{key:event.code,code};
+    button.textContent=code===null?panelText().panelShortcutInvalid:shortcutLabel(code);
+  };
+  const onShortcutKeyUp=event=>{
+    const button=panelRecorderFocused();
+    if(!button||event.target!==button)return;
+    event.preventDefault();event.stopPropagation();
+    if(!panelCandidate||panelCandidate.key!==event.code)return;
+    const code=panelCandidate.code;
+    cancelPanelRecording();
+    request('panelShortcut',{value:code});
+  };
+  const onShortcutBlur=event=>{if(panelRecording&&event.target===$('[data-panel-shortcut]'))cancelPanelRecording();};
   function hide() {if(disposed)return;interfaceScale.cancel();captureScroll();root.hidden=true;}
   function requestSnapshot() {
     const settingsSent=request('snapshot'),accountSent=account.requestSnapshot();
@@ -521,6 +606,9 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     return settingsSent && accountSent && diagnosticsSent;
   }
   root.addEventListener('click',onClick);root.addEventListener('change',onChange);root.addEventListener('input',onInput);root.addEventListener('scroll',onScroll,true);
+  root.addEventListener('keydown',onShortcutKeyDown,true);root.addEventListener('keyup',onShortcutKeyUp,true);
+  root.addEventListener('blur',onShortcutBlur,true);
+  if(doc.defaultView)doc.defaultView.addEventListener('blur',cancelPanelRecording);
   render();
   return {
     render,handleMessage,hide,requestSnapshot,
@@ -536,8 +624,11 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     },
     dispose() {
       if(disposed)return;
-      interfaceScale.dispose();
+      interfaceScale.dispose();cancelPanelRecording();
       disposed=true;root.removeEventListener('click',onClick);root.removeEventListener('change',onChange);
+      root.removeEventListener('keydown',onShortcutKeyDown,true);root.removeEventListener('keyup',onShortcutKeyUp,true);
+      root.removeEventListener('blur',onShortcutBlur,true);
+      if(doc.defaultView)doc.defaultView.removeEventListener('blur',cancelPanelRecording);
       root.removeEventListener('scroll',onScroll,true);root.removeEventListener('input',onInput);account.dispose();pending=null;scroll.clear();root.remove();
     },
   };

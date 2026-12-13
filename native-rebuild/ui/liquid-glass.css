@@ -113,6 +113,37 @@ body {
 /* The aurora must not repaint behind the glass, otherwise the blur layer cannot
    composite. Keep it once, on #app. */
 
+/* ------------------------------------------------------------ home surface */
+/* The home page was a flat #121212 sheet, which left the whole window black and
+   gave the glass on top of it nothing to sit on. It now carries the same aurora
+   as the window, but bright enough to read as a surface: four soft blobs over a
+   near-black gradient, plus film grain so the large colour ramps do not band.
+   Two constraints shaped this: it is pure CSS (an inline SVG grain is the only
+   "image", no requests — the window runs offline), and it never animates. The
+   Dock and the island have had frame-level flashes from compositing extra
+   layers, so a full-window moving gradient is not worth the risk. */
+:root:not([data-ui-theme="light-blue"]) .HomeRoot {
+  background-color: #0b0a13;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 96px),
+    radial-gradient(62% 54% at 4% -6%, rgba(123, 97, 255, 0.55), transparent 66%),
+    radial-gradient(52% 46% at 100% 0%, rgba(90, 200, 250, 0.32), transparent 63%),
+    radial-gradient(64% 60% at 58% 26%, rgba(96, 92, 255, 0.16), transparent 72%),
+    radial-gradient(58% 52% at 96% 102%, rgba(255, 95, 141, 0.2), transparent 66%),
+    radial-gradient(54% 48% at -4% 98%, rgba(58, 110, 255, 0.26), transparent 64%),
+    linear-gradient(180deg, #100d1b 0%, #0b0a13 54%, #07070d 100%);
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-size: 180px 180px, auto, auto, auto, auto, auto, auto, auto;
+}
+/* The brand mark sits on the strongest blob, so it gets a glow of its own to
+   keep it from melting into it. */
+:root:not([data-ui-theme="light-blue"]) .HomeRoot .HomeBrandMark {
+  box-shadow:
+    0 10px 30px rgba(90, 140, 250, 0.4),
+    0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+}
+
 /* ------------------------------------------------------------------ buttons */
 /* One button, five states. Everything below opts into this rather than
    inventing its own background. */
@@ -267,14 +298,16 @@ button:disabled {
    off a 13px font, which made it read at about half the size of the 48px back
    button used everywhere else in the app. Same scale now, and the cell is nudged
    up and left so the puck's centre lands exactly where it already was. */
-/* Kept in the flow on purpose. absolutely-positioned, this control anchors to the
-   settings root, which lands it on top of the Nova wordmark in the title bar --
-   that overlap is the "ugly back button" the whole restyle started from. In flow
-   it sits at the top of the rail; the negative bottom margin cancels the extra
-   height so the rail below does not shift. */
+/* Must stay out of the flow: the settings shell is a grid, so a back button left
+   in it becomes a grid item and pushes the sections into the rail column -- the
+   whole page collapses. Absolute keeps the grid intact, and the offsets place the
+   puck in the rail's top-left corner (the settings root is the containing block,
+   so these coordinates are the same on every settings page). */
 .settings-side-nav__back {
-  position: relative;
-  margin-bottom: 0;
+  position: absolute;
+  top: 25px;
+  left: 13px;
+  margin: 0;
   color: var(--lg-text);
   background: transparent;
 }
@@ -282,8 +315,6 @@ button:disabled {
   width: 54px;
   height: 54px;
   flex: 0 0 54px;
-  top: -6px;
-  left: 9px;
 }
 .settings-side-nav__back > svg {
   width: 20px;
@@ -320,6 +351,12 @@ button:disabled {
 .settings-side-nav__back > * {
   position: relative;
   z-index: 1;
+}
+/* The rail's content starts right under the title bar, which is exactly where a
+   48px puck lands, so the page title ended up underneath it. Give the rail the
+   height of the button back. */
+:is(.settings--sidebar, .application-settings) .settings-side-nav {
+  padding-top: 56px;
 }
 .settings-side-nav__back:hover::before {
   border-color: var(--lg-rim-strong);

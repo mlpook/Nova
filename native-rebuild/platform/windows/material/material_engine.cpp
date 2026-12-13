@@ -80,6 +80,9 @@ struct GlassInstance {
   std::atomic<float> innerRadius{0};
   std::atomic<float> opacity{1};
   std::atomic<float> islandShape{1};
+  // Multiplies the scope's blur radius for this window alone (V9): the island
+  // keeps a clear capsule and frosts the panel it opens into.
+  std::atomic<float> blurScale{1.f};
   std::vector<float> islandShapeTimeline; // Protected by contentMutex, shares V7 clock.
   // Optical profiles are intentionally separate from the material toggle.
   // Profile 0 is the existing music/control-bar path; profile 1 is the
@@ -97,6 +100,17 @@ struct GlassInstance {
   std::atomic<unsigned> captureFrames{0};
   std::atomic<unsigned> deferredScenes{0};
   std::atomic<unsigned> surfaceHides{0};
+  // Every replacement hides one composition window and shows another in the
+  // same Win32 batch. It is the only thing in the frame path that can put a
+  // hole on screen, so its count is the honest measure of "does a hover swap
+  // the canvas".
+  std::atomic<unsigned> canvasSwaps{0};
+  // 一帧没采到（scene.Presentable() 假）并不代表玻璃坏了：DWM 里还留着上一帧
+  // 已经提交的画面，隐藏反而会让 owner 那一层（Dock 的 1/255 底、灵动岛的
+  // 近透明填充）瞬间露出桌面，就是用户说的「滑过 Dock 闪一下黑」。所以先记
+  // 下开始不正常的时间，只有持续不正常才真正隐藏。
+  ULONGLONG notReadySince = 0;
+  ULONGLONG notReadyLogAt = 0;
   std::atomic<unsigned> scenePixels{0};
   std::atomic<unsigned> surfacePixels{0};
   std::atomic<unsigned> revision{0};
@@ -259,11 +273,17 @@ LRESULT CALLBACK SurfaceWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARA
     auto* glass = reinterpret_cast<GlassInstance*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     // A request can still reach the canvas that was just replaced; it is meant for the glass.
     if (glass && glass->surface != hwnd) hwnd = glass->surface;
-    if (glass && !glass->stop && glass->frameReady && IsWindowVisible(glass->owner) && !IsIconic(glass->owner) &&
+    if (glass && !glass->stop && IsWindowVisible(glass->owner) && !IsIconic(glass->owner) &&
         !GetPropW(glass->owner,lume::window_ids::LayerSuppressedProp)) {
-      lume::platform::windows::desktop_peek::SyncFromOwner(hwnd, glass->owner);
-      SetWindowPos(hwnd, SurfaceInsertAfter(glass->owner, hwnd), 0, 0, 0, 0,
-                   SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+      // A restack that arrives between two ready frames must not blank the
+      // glass: DWM keeps the last committed image, and the compose thread is
+      // the one that hides it after a sustained outage. Hiding here was a
+      // one-frame hole in whatever the owner lets show through.
+      if (glass->frameReady) {
+        lume::platform::windows::desktop_peek::SyncFromOwner(hwnd, glass->owner);
+        SetWindowPos(hwnd, SurfaceInsertAfter(glass->owner, hwnd), 0, 0, 0, 0,
+                     SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+      }
     } else ShowWindow(hwnd, SW_HIDE);
     return 0;
   }
@@ -396,17 +416,15 @@ void RefreshLiveLens(GlassInstance* glass) {
 RECT DockFrostedStage(const GlassInstance* glass) {
   if (!glass->frosted) return {};
   auto icons = static_cast<HWND>(GetPropW(glass->owner, lume::window_ids::DockVerticalStageProp));
-  const bool vertical = icons != nullptr;
   if (!icons) icons = static_cast<HWND>(GetPropW(glass->owner, lume::window_ids::DockHorizontalStageProp));
   RECT stage{};
   if (!icons || !GetWindowRect(icons, &stage)) return {};
-  if (vertical) {
-    stage.left = glass->lensX;
-    stage.right = stage.left + glass->lensWidth;
-  } else {
-    stage.top = glass->lensY;
-    stage.bottom = stage.top + glass->lensHeight;
-  }
+  // The icon HWND already spans the whole magnification range, so the frosted
+  // stage is that window's rect as it is. Cropping it to the current lens made
+  // the canvas grow and shrink with every hover step; each change replaced the
+  // composition window (hide the old one, show a fresh one in the same Win32
+  // batch), and sliding the pointer across the Dock did that on most frames -
+  // that is the black flash. A fixed canvas lets the lens travel inside it.
   return stage;
 }
 
@@ -478,7 +496,11 @@ RECT SurfaceCanvasBounds(GlassInstance* glass, const RECT& desktop, const RECT& 
   // A canvas cut off by a desktop edge changes size as the lens moves; it is
   // kept as long as it is no larger than the unclipped one.
   const auto sameExtent = [](LONG have, LONG now, LONG unclipped, bool atEdge) {
-    return have == now || (atEdge && have <= unclipped);
+    // Keeping a larger canvas is what makes an expand/collapse cycle free: the
+    // lens shrinks back inside it instead of asking for a smaller rect, which
+    // would replace the composition window (and blank it) on every fold. The
+    // covers() check below still guarantees it holds the visible part.
+    return have == now || have > now || (atEdge && have <= unclipped);
   };
   if (existing && !covers(*existing, monitor) &&
       sameExtent(existing->right - existing->left, clipped.right - clipped.left, envelope.right - envelope.left,
@@ -589,6 +611,14 @@ bool DrawLens(GlassInstance* glass, ID3D11DeviceContext* context, const OutputCa
       values.studio = glass->studioShape;
     }
     values.controls = lume_studio_shape::BuildControlConstants(StudioSettings(glass));
+    // One component, two looks: the island's capsule stays a clear lens while
+    // the panel it opens into is frosted. Only the radius moves - the tint,
+    // refraction and edge terms keep following the component's settings.
+    // Zero means "not set": every caller that predates this field leaves it at
+    // the zero-initialised default with a full-size struct, so treating 0 as a
+    // multiplier blanked the blur of every glass on the desktop.
+    const float blurScale = glass->blurScale.load(std::memory_order_relaxed);
+    if (blurScale > 0.f && blurScale != 1.f) values.controls.blur[0] *= blurScale;
     if (!HasWideSurface(glass)) values.controls.blur[2] = values.controls.blur[3] = 0;  // no room for a shadow
   }
   D3D11_MAPPED_SUBRESOURCE mapped = {};
@@ -744,6 +774,51 @@ struct GlassCanvas {
     height = h;
     return PrepareBuffers(device, w, h);
   }
+};
+
+// Answers one question: does handing the lens rectangle over on every frame
+// cost the glass a refresh? Records the owner-sync wait of the compose loop and
+// the revision whose lens the frame actually used, one row per frame that
+// carried a lens. A glass-sync.flag next to the executable turns it on; without
+// it nothing is opened or written, and the row count is capped so a flag left
+// behind cannot fill a disk.
+struct SyncProbe {
+    FILE* file = nullptr;
+    bool opened = false;
+    unsigned rows = 0;
+    int64_t origin = 0;
+    int64_t frequency = 0;
+
+    void Open(int64_t qpcFrequency) {
+        if (opened) return;
+        opened = true;
+        frequency = qpcFrequency;
+        LARGE_INTEGER now{};
+        QueryPerformanceCounter(&now);
+        origin = now.QuadPart;
+        wchar_t exe[MAX_PATH]{};
+        if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return;
+        std::wstring flag(exe);
+        const auto slash = flag.find_last_of(L"\\/");
+        flag = (slash == std::wstring::npos ? std::wstring() : flag.substr(0, slash + 1)) + L"glass-sync.flag";
+        if (GetFileAttributesW(flag.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+        wchar_t directory[MAX_PATH]{};
+        if (!GetTempPathW(MAX_PATH, directory)) return;
+        std::wstring path(directory);
+        path += L"lume_glass_sync.csv";
+        if (_wfopen_s(&file, path.c_str(), L"w") != 0) { file = nullptr; return; }
+        std::fprintf(file, "t_us,wait_us,timed_out,rev_at_vblank,rev_used,lens_x,lens_y,lens_w,lens_h\n");
+        std::fflush(file);
+    }
+
+    void Row(int64_t qpc, double waitUs, bool timedOut, unsigned atVblank, unsigned used,
+             int x, int y, int w, int h) {
+        if (!file || rows >= 20000) return;
+        const double t = frequency ? static_cast<double>(qpc - origin) * 1000000.0 / static_cast<double>(frequency) : 0.;
+        std::fprintf(file, "%.0f,%.0f,%d,%u,%u,%d,%d,%d,%d\n", t, waitUs, timedOut ? 1 : 0, atVblank, used,
+                     x, y, w, h);
+        if ((++rows % 60) == 0) std::fflush(file);
+    }
 };
 
 bool InitializeAndRun(GlassInstance* glass) {
@@ -932,6 +1007,8 @@ bool InitializeAndRun(GlassInstance* glass) {
   bool syncPending = false;
   LARGE_INTEGER qpcFrequency{};
   QueryPerformanceFrequency(&qpcFrequency);
+  SyncProbe syncProbe;
+  syncProbe.Open(qpcFrequency.QuadPart);
   int64_t vblankQpc = 0;
   const HANDLE syncTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
   struct SyncTimerLease { HANDLE value; ~SyncTimerLease() { if (value) CloseHandle(value); } } syncTimerLease{syncTimer};
@@ -1069,6 +1146,9 @@ bool InitializeAndRun(GlassInstance* glass) {
     // material, once per refresh. Wait (at most half a refresh) for this
     // frame's submission before reading the lens, so glass and foreground
     // reach the screen on the same refresh instead of drifting by one.
+    const auto waitBegin = std::chrono::steady_clock::now();
+    bool waitedForOwner = false;
+    bool waitTimedOut = false;
     if (syncPending && !keepCanvasOrigin && GetTickCount64() < motionUntil) {
       const auto deadline = vblankAt + std::chrono::duration<double, std::milli>(refreshMs / 2);
       for (auto now = std::chrono::steady_clock::now();
@@ -1085,9 +1165,22 @@ bool InitializeAndRun(GlassInstance* glass) {
           Sleep(0);
         }
       }
+      // Deadline reached with no newer submission: this frame reuses the lens it
+      // already had, which is the one case that could look a refresh late.
+      waitedForOwner = true;
+      waitTimedOut = glass->revision.load() == revisionAtVblank;
     }
     syncPending = false;
+    const double waitUs =
+        std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - waitBegin).count();
+    const unsigned revisionAtUse = glass->revision.load();
     RefreshLiveLens(glass);
+    if (syncProbe.file) {
+      LARGE_INTEGER at{};
+      QueryPerformanceCounter(&at);
+      syncProbe.Row(at.QuadPart, waitedForOwner ? waitUs : 0., waitTimedOut, revisionAtVblank, revisionAtUse,
+                    glass->lensX.load(), glass->lensY.load(), glass->lensWidth.load(), glass->lensHeight.load());
+    }
     const int stageWidth = glass->stageWidth.load(std::memory_order_relaxed);
     const float innerRadius = glass->innerRadius.load(std::memory_order_relaxed);
     surfaceExtent = SurfaceExtent(glass);
@@ -1105,8 +1198,32 @@ bool InitializeAndRun(GlassInstance* glass) {
     const int canvasWidth = keepCanvasOrigin ? nextCanvas.right - nextCanvas.left : 0;
     const int canvasHeight = keepCanvasOrigin ? nextCanvas.bottom - nextCanvas.top : 0;
     const bool boundsChanged = !EqualRect(&surfaceCanvas, &nextCanvas);
+    // Growing past the old canvas has a safe path that does not touch window
+    // visibility: place the existing window over the larger rect and let the
+    // new area come up transparent. Only a move or a shrink needs the standby
+    // dance (hide the old window, show the replacement in one batch) - and that
+    // batch is exactly what shows as a flash when an island expands.
+    const bool grewOnly = boundsChanged &&
+        nextCanvas.left <= surfaceCanvas.left && nextCanvas.top <= surfaceCanvas.top &&
+        nextCanvas.right >= surfaceCanvas.right && nextCanvas.bottom >= surfaceCanvas.bottom;
     const bool replacingCanvas = keepCanvasOrigin && (boundsChanged || !activeCanvas->fixedOrigin) &&
-        IsWindowVisible(activeCanvas->window);
+        IsWindowVisible(activeCanvas->window) && !grewOnly;
+    if (replacingCanvas) {
+      ++glass->canvasSwaps;
+      // One line a second at most: this is the only frame-path step that hides
+      // a window, so its rate is what tells a hover that swaps the canvas from
+      // one that just moves the lens inside a fixed one.
+      static thread_local ULONGLONG lastSwapLog = 0;
+      const ULONGLONG swapNow = GetTickCount64();
+      if (!lastSwapLog || swapNow - lastSwapLog >= 1000) {
+        lastSwapLog = swapNow;
+        char swap[128]{};
+        std::snprintf(swap, sizeof(swap), "CanvasSwap total=%u canvas=%ld,%ld,%ld,%ld",
+            glass->canvasSwaps.load(), nextCanvas.left, nextCanvas.top,
+            nextCanvas.right, nextCanvas.bottom);
+        LogNative(swap);
+      }
+    }
     GlassCanvas* frameCanvas = activeCanvas.get();
     if (replacingCanvas) {
       if (!standbyCanvas) {
@@ -1208,7 +1325,11 @@ bool InitializeAndRun(GlassInstance* glass) {
     const auto nextSize = [&](int lens, int current, int limit, int canvas) {
       const int exact = bufferSize(lens, canvas);
       if (exact > current) return lensMoving ? (std::min)((std::max)(exact, bufferSize(lens + lens / 4)), bufferSize(limit)) : exact;
-      return lensMoving ? current : exact;
+      // Never shrink back. ResizeBuffers waits on the device, and a widget that
+      // opens and closes repeatedly paid that wait on the first frame of every
+      // opening - the glass then arrived a dozen frames after the capsule. The
+      // peak is the expanded size, which is what it has to hold anyway.
+      return (std::max)(current, exact);
     };
     // An explicit lens moves within its owner (with overshoot): size the
     // buffers for that whole stage at once rather than growing mid-motion.
@@ -1274,14 +1395,15 @@ bool InitializeAndRun(GlassInstance* glass) {
     // while the island expanded. Use the fixed timeline envelope instead; the
     // shader still follows the exact per-frame lens keyframe inside it.
     bool anchoredStage = false;
-    if (std::lock_guard<std::mutex> lock(glass->contentMutex); glass->lensOverride) {
-      if (glass->anchored && !IsRectEmpty(&glass->anchorStage)) {
+    if (std::lock_guard<std::mutex> lock(glass->contentMutex);
+        glass->lensOverride || !IsRectEmpty(&glass->anchorStage)) {
+      if (!IsRectEmpty(&glass->anchorStage)) {
         RECT stage = glass->anchorStage;
         InflateRect(&stage, captureMargin, captureMargin);
         UnionRect(&region, &region, &stage);
         anchoredStage = true;
       }
-      if (!anchoredStage) {
+      if (!anchoredStage && glass->lensOverride) {
         RECT client{};
         POINT origin{};
         if (GetClientRect(glass->owner, &client) && ClientToScreen(glass->owner, &origin)) {
@@ -1590,21 +1712,47 @@ bool InitializeAndRun(GlassInstance* glass) {
           absolute(lensRead), glass->lensWidth.load(), glass->lensHeight.load(), glass->lensX.load(), glass->lensY.load(), content ? 1 : 0, contentRev, opacity);
       LogNative(line);
     }
-    if (!glass->stop && glass->frameReady && IsWindowVisible(glass->owner) && !IsIconic(glass->owner) &&
-        !GetPropW(glass->owner,lume::window_ids::LayerSuppressedProp)) {
+    const bool ownerShowing = !glass->stop && IsWindowVisible(glass->owner) && !IsIconic(glass->owner) &&
+        !GetPropW(glass->owner,lume::window_ids::LayerSuppressedProp);
+    if (ownerShowing && glass->frameReady) {
+      glass->notReadySince = 0;
       lume::platform::windows::desktop_peek::SyncFromOwner(glass->surface, glass->owner);
       const HWND anchor = SurfaceInsertAfter(glass->owner, glass->surface);
       if (!IsWindowVisible(glass->surface) || GetWindow(anchor, GW_HWNDNEXT) != glass->surface)
         SetWindowPos(glass->surface, anchor, 0, 0, 0, 0,
                      SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
-    } else if (IsWindowVisible(glass->surface)) {
-      ++glass->surfaceHides;
-      ShowWindow(glass->surface, SW_HIDE);
+    } else if (!ownerShowing) {
+      // The owner is gone (hidden, minimised, or a fullscreen layer took over):
+      // the glass must not float on its own.
+      glass->notReadySince = 0;
+      if (IsWindowVisible(glass->surface)) {
+        ++glass->surfaceHides;
+        ShowWindow(glass->surface, SW_HIDE);
+      }
+    } else {
+      // A single frame without a ready capture keeps DWM on the last committed
+      // image, which is what belongs on screen; hiding here blinked the whole
+      // pane for one refresh every time the pointer moved across the Dock.
+      const ULONGLONG now = GetTickCount64();
+      if (!glass->notReadySince) {
+        glass->notReadySince = now;
+        // One line per episode (and at most one a second) so a hover that makes
+        // the capture miss can be confirmed from the log afterwards.
+        if (!glass->notReadyLogAt || now - glass->notReadyLogAt >= 1000) {
+          glass->notReadyLogAt = now;
+          LogNative("FrameNotReady");
+        }
+      }
+      if (now - glass->notReadySince >= 250 && IsWindowVisible(glass->surface)) {
+        ++glass->surfaceHides;
+        ShowWindow(glass->surface, SW_HIDE);
+      }
     }
-    if (++glass->frames == 120) {
-      char stage[128]{};
-      std::snprintf(stage, sizeof(stage), "Frames=120 Sources=%u Ready=%u DesktopIcons=%u/%u",
-          scene.sourceCount, scene.readyCount, scene.desktopIconReady, scene.desktopIconSources);
+    if (++glass->frames % 120 == 0) {
+      char stage[192]{};
+      std::snprintf(stage, sizeof(stage), "Frames=%u Sources=%u Ready=%u DesktopIcons=%u/%u Hides=%u Swaps=%u",
+          glass->frames.load(), scene.sourceCount, scene.readyCount, scene.desktopIconReady,
+          scene.desktopIconSources, glass->surfaceHides.load(), glass->canvasSwaps.load());
       LogNative(stage);
     }
     // Publish only after the frame counter and visible surface are committed;
@@ -1635,7 +1783,8 @@ bool Valid(const LumeMaterialParameters* p) {
           std::isfinite(p->contentWidth) && std::isfinite(p->contentHeight) && p->contentWidth>=0 && p->contentHeight>=0))
       && (p->size<LumeMaterialParametersV7Size || !p->timelineCount || (p->timeline && p->timelineCount<=8192 &&
           std::isfinite(p->timelineStepMs) && p->timelineStepMs>=.5f && p->timelineStepMs<=100))
-      && (p->size<LumeMaterialParametersV8Size || (std::isfinite(p->islandShape)&&p->islandShape>=0&&p->islandShape<=1));
+      && (p->size<LumeMaterialParametersV8Size || (std::isfinite(p->islandShape)&&p->islandShape>=0&&p->islandShape<=1))
+      && (p->size<LumeMaterialParametersSize || (std::isfinite(p->blurScale)&&p->blurScale>=0&&p->blurScale<=8));
 }
 // lensOverride 2: fixes the owner origin the timeline is relative to, and its
 // whole extent in screen pixels as the stage (caller holds contentMutex).
@@ -1660,6 +1809,13 @@ void Configure(GlassInstance& g,const LumeMaterialParameters& p) {
   const bool v8=p.size>=LumeMaterialParametersV8Size;
   // frosted 4, the retired classic liquid shader, is what is left when neither flag is set.
   g.studio=p.frosted==0||p.frosted==3;g.studioScope=p.size==sizeof(p)?p.studioScope:0u;
+  {
+    // A caller that predates the field hands over a full-size struct with
+    // blurScale left at zero, so zero has to mean "leave the radius alone"
+    // rather than "multiply it by nothing".
+    const float requested = p.size>=LumeMaterialParametersSize ? p.blurScale : 1.f;
+    g.blurScale.store(requested > 0.f ? requested : 1.f, std::memory_order_relaxed);
+  }
   g.frosted=p.frosted==1||p.frosted==2;g.panelSurface=p.frosted==2;g.opticalProfile=p.opticalProfile;g.lightForeground=p.lightForeground!=0;
   if(!timed)g.cornerRadius=p.size==LumeMaterialParametersV1Size?0:p.cornerRadius;
   g.sceneAnchor=p.size>=LumeMaterialParametersV3Size?p.sceneAnchor:nullptr;
