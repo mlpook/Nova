@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Nova's mark: the same four-pointed star that fills the app tile, drawn
+       as a tight vector for toolbar use. Vector companion of
+       nova-mark-white.png, which is lifted from the generated master. -->
+  <path fill="white" d="M50 2C55 35 62 43 98 50C62 57 55 65 50 98C45 65 38 57 2 50C38 43 45 35 50 2Z"/>
+</svg>

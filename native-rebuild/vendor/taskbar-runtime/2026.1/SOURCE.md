@@ -20,7 +20,7 @@ non-null original brush before applying it, and cancels callbacks on replacement
 or removal. This is frame-local and does not change the COM ABI or TAP API version 4.
 
 After the build, `tools/brand-taskbar-core.ps1` replaces every icon group in
-`LumeTaskbarCore.exe` (x64 and arm64) with `packaging/lume.ico`, so the process
+`LumeTaskbarCore.exe` (x64 and arm64) with `packaging/nova.ico`, so the process
 no longer shows the TranslucentTB artwork. Only icon resources change.
 
 ## Rebuild
@@ -36,7 +36,7 @@ no longer shows the TranslucentTB artwork. Only icon resources change.
 5. Run `tools/build-translucenttb-core.ps1` from the Lume repository with the
    required Visual Studio, vcpkg, UWP MSBuild and VC Runtime SDK paths.
    Then run `native-rebuild/tools/brand-taskbar-core.ps1 -Executable <exe>
-   -Icon native-rebuild/packaging/lume.ico` for each architecture.
+   -Icon native-rebuild/packaging/nova.ico` for each architecture.
 
 The build used MSBuild 17.14.40, MSVC 14.44.35207, Windows SDK 10.0.26100.0,
 and vcpkg commit `84bab45d415d22042bd0b9081aea57f362da3f35`.
