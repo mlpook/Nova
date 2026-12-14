@@ -32,6 +32,9 @@ public:
     int touches = 0, starts = 0, stops = 0, writes = 0, releases = 0, resetFailures = 0;
     bool autoHide = false, core = false, failRestore = false, failStart = false;
     bool fullyHidden = false, failHide = false;
+    Location location = Location::Bottom;
+    int locationWrites = 0;
+    bool failLocation = false, unsupportedLocation = false, failAutoHide = false;
     std::vector<Visibility> visibility;
     Mode mode = Mode::Classic;
     Error acquireError = Error::None, transparencyAcquireError = Error::None;
@@ -43,9 +46,21 @@ public:
     void Release() override { ++releases; }
     Error ReadAutoHide(bool& v) override { ++touches; v = autoHide; return Error::None; }
     Error SetAutoHide(bool v) override {
+        if (failAutoHide) { ++touches; return Error::ApplyAutoHide; }
         Record before; Check(files && Decode(files->data.at("taskbar.json"), before) && before.ownsAutoHide,
                              "durable auto-hide recovery precedes system mutation");
         ++touches; ++writes; autoHide = v; return Error::None;
+    }
+    Error ReadLocation(Location& out) override {
+        if (unsupportedLocation) return Error::Unsupported;
+        ++touches; out = location; return Error::None;
+    }
+    Error SetLocation(Location value) override {
+        Record before;
+        Check(files && Decode(files->data.at("taskbar.json"), before) && before.ownsLocation,
+              "durable screen-edge recovery precedes moving the taskbar");
+        if (failLocation) return Error::ApplyLocation;
+        ++touches; ++locationWrites; location = value; return Error::None;
     }
     Error ReadVisibility(std::vector<Visibility>& out) override {
         out = visibility; return out.empty() ? Error::Discover : Error::None;
@@ -350,6 +365,64 @@ int main() {
         exitFiles.failWrite = false;
         Check(controller.Shutdown(disabled) && exitStore.Load("taskbar.json").record.preferences == disabled &&
               !HasRecovery(exitStore.Load("taskbar.json").record), "explicit exit retry commits and recovers ownership");
+    }
+    {
+        Files edgeFiles; RecordStore edgeStore(edgeFiles);
+        Port edge; edge.files = &edgeFiles; edge.mode = Mode::Classic;
+        Controller c(edgeStore, "taskbar.json", edge);
+        Preferences p; p.enabled = true; p.transparentTaskbar = false;
+        Check(c.Apply(p) && edge.location == Location::Bottom && !c.Journal().ownsLocation,
+              "without a custom edge Windows keeps owning the taskbar position");
+        p.customLocation = true; p.location = Location::Top;
+        Check(c.Apply(p) && edge.location == Location::Top && c.Journal().ownsLocation &&
+              c.Journal().originalLocation == Location::Bottom && c.Snapshot().locationApplied,
+              "custom edge journals the original edge before moving the taskbar");
+        Check(c.Tick() && edge.locationWrites == 1, "maintenance never rewrites a settled edge");
+        p.location = Location::Left;
+        Check(c.Apply(p) && edge.location == Location::Left && edge.locationWrites == 2,
+              "a second edge request moves the taskbar again");
+        p.customLocation = false;
+        Check(c.Apply(p) && edge.location == Location::Bottom && !c.Journal().ownsLocation,
+              "turning the custom edge off restores the original edge");
+        p.customLocation = true; p.location = Location::Right;
+        Check(c.Apply(p) && edge.location == Location::Right, "custom edge can be reused");
+        p.enabled = false;
+        Check(c.Apply(p) && edge.location == Location::Bottom && !c.Journal().ownsLocation,
+              "disabling the feature also restores the original edge");
+    }
+    {
+        // A system without the native edge must report it instead of claiming a move.
+        Files legacyFiles; RecordStore legacyStore(legacyFiles);
+        Port legacy; legacy.files = &legacyFiles; legacy.unsupportedLocation = true;
+        Controller c(legacyStore, "taskbar.json", legacy);
+        Preferences p; p.enabled = true; p.transparentTaskbar = false;
+        p.customLocation = true; p.location = Location::Top;
+        Check(!c.Apply(p) && c.Snapshot().error == Error::Unsupported && !c.Journal().ownsLocation,
+              "an unsupported screen edge is reported rather than faked");
+    }
+    {
+        // Windows refuses ABS_AUTOHIDE anywhere but the bottom edge, and the shell
+        // reports that as a failure forever. The edge must stay usable anyway.
+        Files offBottomFiles; RecordStore offBottomStore(offBottomFiles);
+        Port offBottom; offBottom.files = &offBottomFiles; offBottom.mode = Mode::Windows11X64;
+        offBottom.failAutoHide = true;
+        Visibility bar; bar.window = 301; bar.process = 40; bar.processCreated = 50;
+        offBottom.visibility = {bar};
+        Controller c(offBottomStore, "taskbar.json", offBottom);
+        Preferences p; p.enabled = true; p.transparentTaskbar = false;
+        p.autoHideTaskbar = true; p.customLocation = true; p.location = Location::Top;
+        Check(c.Apply(p) && offBottom.location == Location::Top && offBottom.writes == 0 &&
+              c.Snapshot().error == Error::None,
+              "an off-bottom edge never asks Windows for auto-hide");
+        Check(c.Snapshot().error == Error::None && !c.Snapshot().hideApplied &&
+              !c.Journal().ownsAutoHide && !c.Snapshot().pendingRecovery,
+              "skipping shell auto-hide is not reported as an unfinished recovery");
+        p.hideBehavior = HideBehavior::FullyHidden;
+        Check(c.Apply(p) && c.Snapshot().hideApplied && offBottom.writes == 0,
+              "full hiding still applies on an off-bottom edge");
+        p.enabled = false;
+        Check(c.Apply(p) && offBottom.location == Location::Bottom && !c.Journal().ownsLocation,
+              "disabling restores the edge even after an off-bottom auto-hide request");
     }
     std::cout << "taskbar controller passed\n";
 }

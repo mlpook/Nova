@@ -8,6 +8,11 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 get_filename_component(LUME_MINIMIZE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 
+# Same reason as the shell executables: the icon is named inside the resource
+# script, so it needs to be an explicit dependency of the compiled .res.
+set_source_files_properties("${LUME_MINIMIZE_ROOT}/platform/windows/lume_app.rc" PROPERTIES
+  OBJECT_DEPENDS "${LUME_MINIMIZE_ROOT}/packaging/nova.ico")
+
 add_library(lume-minimize-animation-core STATIC
   "${LUME_MINIMIZE_ROOT}/core/minimize_animation/minimize_animation.cpp"
   "${LUME_MINIMIZE_ROOT}/core/minimize_animation/minimize_animation_store.cpp")
@@ -19,11 +24,11 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
 else()
   set(LUME_MINIMIZE_BITS 32)
 endif()
-add_library(LumeMinimizeHook SHARED minimize_animation_hook.cpp minimize_animation_hook.def)
+add_library(LumeMinimizeHook SHARED minimize_animation_hook.cpp minimize_animation_hook.def "${LUME_MINIMIZE_ROOT}/platform/windows/lume_app.rc")
 set_target_properties(LumeMinimizeHook PROPERTIES PREFIX "" OUTPUT_NAME "LumeMinimizeHook${LUME_MINIMIZE_BITS}"
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 target_link_libraries(LumeMinimizeHook PRIVATE lume-minimize-animation-core user32 gdi32 dwmapi d2d1 shell32 advapi32 ole32 oleaut32 uuid)
-add_executable(LumeMinimizeHost WIN32 minimize_animation_host.cpp dock_genie_renderer.cpp)
+add_executable(LumeMinimizeHost WIN32 minimize_animation_host.cpp dock_genie_renderer.cpp "${LUME_MINIMIZE_ROOT}/platform/windows/lume_app.rc")
 set_target_properties(LumeMinimizeHost PROPERTIES OUTPUT_NAME "LumeMinimizeHost${LUME_MINIMIZE_BITS}"
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 target_link_libraries(LumeMinimizeHost PRIVATE lume-minimize-animation-core user32 d3d11 dxgi dcomp d3dcompiler dwmapi)

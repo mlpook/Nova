@@ -34,15 +34,20 @@ int main() {
         R"({"version":"1.2.0","runtime":["native-win32"],"channel":"native-verification"})",
         R"({"version":"1.2.0","runtime":"native-win32","channel":1})"
     }) Check(EvaluateManifest(body).update.status == "incompatible", "new version requires explicit string identity, never a coerced one");
-    const std::string valid = R"({"version":"1.1.6","runtime":"native-win32","channel":"native-verification","downloadUrl":"https://www.lumedesktop.com/LumeSetup-1.1.6.exe","sha256":")" +
+    const std::string valid = R"({"version":"1.1.6","runtime":"native-win32","channel":"native-verification","downloadUrl":"https://github.com/mlpook/Nova/releases/download/1.1.6/NovaSetup-1.1.6.exe","sha256":")" +
         std::string(64, 'a') + R"(","size":1024})";
     const auto release = EvaluateManifest(valid, "1.0.7");
     Check(release.update.status == "available" && release.update.version == "1.1.6" && release.error.empty() && release.installer.size == 1024,
           "valid native metadata exposes a verified download descriptor");
-    for (const auto* bad : {"https://lumedesktop.com.evil.test/x.exe", "http://lumedesktop.com/x.exe",
-                            "https://user@lumedesktop.com/x.exe", "https://lumedesktop.com:443/x.exe",
-                            "https://lumedesktop.com\\evil/x.exe", "https://lumedesktop.com/x.exe#fragment"})
-        Check(!IsOfficialUpdateUrl(bad), "strict official URL policy");
+    // Nova only accepts installers hosted on github.com; the upstream project's
+    // hosts must never answer a Nova update again.
+    Check(IsOfficialUpdateUrl("https://github.com/mlpook/Nova/releases/download/1.2.0/NovaSetup-1.2.0.exe"),
+          "GitHub release assets are the Nova update source");
+    for (const auto* bad : {"https://github.com.evil.test/x.exe", "http://github.com/x.exe",
+                            "https://user@github.com/x.exe", "https://github.com:443/x.exe",
+                            "https://github.com\\evil/x.exe", "https://lumedesktop.com/x.exe",
+                            "https://static.lumedesktop.com/x.exe", "https://github.com/x.exe#fragment"})
+        Check(!IsOfficialUpdateUrl(bad), "strict GitHub-only URL policy");
     for (const auto* bad : {
         R"({"version":"1.1.6","version":"1.0.2.1"})", R"({"version":123})", "{", "[]",
         R"({"version":"1.1.6","runtime":"native-win32","channel":"native-verification"})"
@@ -54,5 +59,28 @@ int main() {
         Check(EvaluateManifest(invalidSize, "1.0.7").update.status == "error", "installer metadata has strictly bounded integer size");
     }
     Check(EvaluateManifest(std::string(65537, ' ')).update.status == "error", "bounded manifest");
+
+    // GitHub Releases payloads are the real Nova update source. They fold into
+    // the same verified manifest; a release without an explicit sha256 in its
+    // body, or with a mismatched asset, must fail closed.
+    const auto githubRelease = [](std::string_view version, std::string_view asset, std::string_view notes) {
+        std::string escaped(notes);
+        for (std::size_t at = escaped.find('\n'); at != escaped.npos; at = escaped.find('\n', at + 2))
+            escaped.replace(at, 1, "\\n");
+        return std::string(R"({"tag_name":")") + std::string(version) + R"(","body":")" + escaped +
+               R"(","assets":[{"name":")" + std::string(asset) + R"(","browser_download_url":"https://github.com/mlpook/Nova/releases/download/)" +
+               std::string(version) + "/" + std::string(asset) + R"(","size":2048}]})";
+    };
+    const auto withHash = githubRelease("v1.2.0", "NovaSetup-1.2.0.exe",
+                                        "release notes\nsha256:" + std::string(64, 'b') + "\nmore");
+    const auto fromGithub = EvaluateManifest(withHash, "1.0.0");
+    Check(fromGithub.update.status == "available" && fromGithub.update.version == "1.2.0" &&
+          fromGithub.installer.size == 2048 && fromGithub.installer.sha256 == std::string(64, 'b'),
+          "a signed GitHub release becomes a verified Nova update");
+    Check(!GitHubReleaseToManifest(githubRelease("v1.2.0", "NovaSetup-1.2.0.exe", "no checksum here")).empty() == false,
+          "a release without sha256 is refused");
+    Check(GitHubReleaseToManifest(githubRelease("v1.2.0", "LumeSetup-1.2.0.exe",
+          "sha256:" + std::string(64, 'b'))).empty(), "a non-Nova asset name is refused");
+    Check(GitHubReleaseToManifest("{}").empty(), "a non-release payload converts to nothing");
     std::cout << "application settings update policy passed\n";
 }

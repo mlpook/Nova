@@ -13,6 +13,10 @@ public:
     virtual void Release() = 0;
     virtual Error ReadAutoHide(bool&) = 0;
     virtual Error SetAutoHide(bool) = 0;
+    // The screen edge follows the same ownership rules as auto-hide. A port that
+    // cannot move the taskbar reports Unsupported instead of pretending.
+    virtual Error ReadLocation(Location& out) { out = Location::Bottom; return Error::Unsupported; }
+    virtual Error SetLocation(Location) { return Error::Unsupported; }
     virtual Error ReadVisibility(std::vector<Visibility>&) { return Error::Unsupported; }
     virtual Error Hide(const Visibility&) { return Error::Unsupported; }
     virtual RestoreResult RestoreVisibility(const Visibility&) { return RestoreResult::Failed; }
@@ -60,6 +64,10 @@ private:
     bool RestoreOwned();
     bool RestoreHiding();
     bool ApplyHiding(const Preferences&);
+    // The screen edge is applied before hiding, so auto-hide and full hiding run
+    // against the edge the taskbar actually ends up on.
+    bool ApplyLocation(const Preferences&);
+    bool RestoreLocation();
     bool ApplyVisibility(bool fullyHidden);
     bool Fail(Error);
     Preferences Effective() const;
@@ -74,6 +82,7 @@ private:
     bool running_ = false, initialRecovery_ = false, startedCore_ = false;
     bool initialCoreRecovery_ = false;
     bool hideApplied_ = false;
+    bool locationApplied_ = false;
     bool observingAutoHide_ = false, yieldedAutoHide_ = false;
     bool autoHideDemand_ = false;
     bool trayReveal_ = false;

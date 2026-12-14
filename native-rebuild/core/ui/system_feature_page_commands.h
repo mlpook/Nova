@@ -16,6 +16,12 @@ inline std::optional<taskbar::Preferences> TaskbarPreferencesForPage(
         case PageCommand::TaskbarAutoHideOff:next.autoHideTaskbar=false;break;
         case PageCommand::TaskbarHideFully:next.hideBehavior=taskbar::HideBehavior::FullyHidden;break;
         case PageCommand::TaskbarHideAuto:next.hideBehavior=taskbar::HideBehavior::AutoHide;break;
+        case PageCommand::TaskbarLocationTop:next.location=taskbar::Location::Top;break;
+        case PageCommand::TaskbarLocationLeft:next.location=taskbar::Location::Left;break;
+        case PageCommand::TaskbarLocationRight:next.location=taskbar::Location::Right;break;
+        case PageCommand::TaskbarLocationBottom:next.location=taskbar::Location::Bottom;break;
+        case PageCommand::TaskbarLocationCustomOn:next.customLocation=true;break;
+        case PageCommand::TaskbarLocationCustomOff:next.customLocation=false;break;
         case PageCommand::TaskbarReset:{
             const bool enabled=next.enabled;next={};next.enabled=enabled;break;
         }

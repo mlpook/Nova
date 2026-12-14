@@ -34,8 +34,27 @@ const char* ErrorName(Error error) {
         case Error::CoreAttachTimeout: return "core-attach-timeout";
         case Error::CoreEffectUnconfirmed: return "core-effect-unconfirmed";
         case Error::CoreFailure: return "core-failure";
+        case Error::ReadLocation: return "read-location";
+        case Error::ApplyLocation: return "apply-location";
     }
     return "unknown";
+}
+const char* LocationName(Location location) {
+    switch (location) {
+        case Location::Left: return "left";
+        case Location::Top: return "top";
+        case Location::Right: return "right";
+        case Location::Bottom: return "bottom";
+    }
+    return "bottom";
+}
+bool ParseLocation(const std::string& text, Location& out) {
+    if (text == "left") out = Location::Left;
+    else if (text == "top") out = Location::Top;
+    else if (text == "right") out = Location::Right;
+    else if (text == "bottom") out = Location::Bottom;
+    else return false;
+    return true;
 }
 const char* ModeName(Mode mode) {
     switch (mode) {
@@ -47,9 +66,14 @@ const char* ModeName(Mode mode) {
     return "unavailable";
 }
 namespace {
+bool KnownLocation(Location value) {
+    const auto edge = static_cast<int>(value);
+    return edge >= static_cast<int>(Location::Left) && edge <= static_cast<int>(Location::Bottom);
+}
 bool Valid(const Record& r) {
     if (r.appearances.size() > MaxTaskbars || r.hiddenTaskbars.size() > MaxTaskbars ||
-        (r.preferences.hideBehavior != HideBehavior::AutoHide && r.preferences.hideBehavior != HideBehavior::FullyHidden)) return false;
+        (r.preferences.hideBehavior != HideBehavior::AutoHide && r.preferences.hideBehavior != HideBehavior::FullyHidden) ||
+        !KnownLocation(r.preferences.location) || !KnownLocation(r.originalLocation)) return false;
     for (std::size_t i = 0; i < r.hiddenTaskbars.size(); ++i) {
         const auto& a = r.hiddenTaskbars[i];
         if (!a.window || !a.process || !a.processCreated || a.layeredFlags > 3) return false;
@@ -79,11 +103,14 @@ bool Encode(const Record& r, std::string& out) {
         {"window", a.window}, {"process", a.process}, {"processCreated", a.processCreated},
         {"extendedStyle", a.extendedStyle}, {"colorKey", a.colorKey}, {"alpha", a.alpha},
         {"layeredFlags", a.layeredFlags}, {"visible", a.visible}});
-    const auto text = Json{{"version", 2}, {"enabled", r.preferences.enabled},
+    const auto text = Json{{"version", 3}, {"enabled", r.preferences.enabled},
         {"transparentTaskbar", r.preferences.transparentTaskbar}, {"autoHideTaskbar", r.preferences.autoHideTaskbar},
         {"hideBehavior", r.preferences.hideBehavior == HideBehavior::FullyHidden ? "fully-hidden" : "auto-hide"},
+        {"customLocation", r.preferences.customLocation}, {"location", LocationName(r.preferences.location)},
         {"hiddenTaskbars", std::move(hidden)},
         {"ownsAutoHide", r.ownsAutoHide}, {"originalAutoHide", r.originalAutoHide},
+        {"ownsLocation", r.ownsLocation},
+        {"originalLocation", static_cast<unsigned>(static_cast<int>(r.originalLocation))},
         {"ownsCore", r.ownsCore}, {"appearances", std::move(appearances)}}.dump();
     if (text.size() > MaxRecordBytes) return false;
     out = text; return true;
@@ -103,7 +130,11 @@ bool Decode(std::string_view text, Record& out) {
     if (duplicate || data.is_discarded() || !data.is_object() ||
         !data.contains("version") || !data["version"].is_number_unsigned()) return false;
     const bool legacy = data["version"] == 1;
-    if (!(legacy ? data.size() == 8 : data["version"] == 2 && data.size() == 10)) return false;
+    // v3 journals the screen edge. Older records stay readable so an upgrade
+    // never discards an unfinished recovery from a previous run.
+    const bool located = !legacy && data["version"] == 3;
+    if (!(legacy ? data.size() == 8 : located ? data.size() == 14 : data.size() == 10)) return false;
+    if (!legacy && !located && data["version"] != 2) return false;
     Record r;
     if (!legacy) {
         const auto behavior = data.find("hideBehavior");
@@ -142,6 +173,16 @@ bool Decode(std::string_view text, Record& out) {
         !boolean("ownsAutoHide", r.ownsAutoHide) ||
         !boolean("originalAutoHide", r.originalAutoHide) ||
         !boolean("ownsCore", r.ownsCore)) return false;
+    if (located) {
+        const auto location = data.find("location");
+        std::uint64_t edge = 0;
+        if (location == data.end() || !location->is_string() ||
+            !ParseLocation(location->get<std::string>(), r.preferences.location) ||
+            !boolean("customLocation", r.preferences.customLocation) ||
+            !boolean("ownsLocation", r.ownsLocation) ||
+            !Unsigned(data, "originalLocation", 3, edge)) return false;
+        r.originalLocation = static_cast<Location>(static_cast<int>(edge));
+    }
     const auto list = data.find("appearances");
     if (list == data.end() || !list->is_array() || list->size() > MaxTaskbars) return false;
     for (const auto& row : *list) {

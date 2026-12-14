@@ -27,7 +27,7 @@ export function validApplicationSettingsCommand(action, fields) {
   if (action === "language")
     return exact(fields, ["value"]) && ["zh-CN", "zh-TW", "en"].includes(fields.value);
   if (action === "uiTheme")
-    return exact(fields, ["value"]) && ["dark-violet", "light-blue"].includes(fields.value);
+    return exact(fields, ["value"]) && ["system", "dark-violet", "light-blue"].includes(fields.value);
   if (action === "updateReminders")
     return exact(fields, ["value"]) && typeof fields.value === "boolean";
   if (["balancedMode", "autostart"].includes(action))
@@ -79,7 +79,7 @@ export function validApplicationSettingsState(message) {
   if (withScale && (!Number.isInteger(message.interfaceScale)||message.interfaceScale<50||message.interfaceScale>75))return false;
   if (Object.hasOwn(message||{},"dataDirectory") &&
     !(text(message.dataDirectory, 260) && text(message.wallpaperDirectory, 260))) return false;
-  if (hasTheme && !["dark-violet","light-blue"].includes(message.uiTheme)) return false;
+  if (hasTheme && !["system","dark-violet","light-blue"].includes(message.uiTheme)) return false;
   if (message.version !== 1 || message.type !== "app-settings-state" || !integer(message.revision) ||
     !["zh-CN", "zh-TW", "en"].includes(message.language) ||
     !["balancedMode", "autostart", "busy"].every((key) => typeof message[key] === "boolean") ||

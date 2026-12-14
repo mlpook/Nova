@@ -100,6 +100,19 @@ void TestExactVersionedCommands() {
     const auto reset=lume::ui::TaskbarPreferencesForPage(PageCommand::TaskbarReset,*hidden);
     Expect(reset&&reset->hideBehavior==lume::taskbar::HideBehavior::AutoHide&&!reset->enabled&&
            reset->transparentTaskbar&&!reset->autoHideTaskbar,"reset enables transparency and disables auto-hide");
+    const auto located=lume::ui::TaskbarPreferencesForPage(ParsePageCommand(L"v1|taskbar|location|top"),*reset);
+    Expect(located&&located->location==lume::taskbar::Location::Top&&!located->customLocation&&
+           located->transparentTaskbar,"choosing an edge does not move the taskbar on its own");
+    const auto custom=lume::ui::TaskbarPreferencesForPage(ParsePageCommand(L"v1|taskbar|locationCustom|true"),*located);
+    Expect(custom&&custom->customLocation&&custom->location==lume::taskbar::Location::Top,
+           "the custom edge switch keeps the chosen edge");
+    const auto edgesReset=lume::ui::TaskbarPreferencesForPage(PageCommand::TaskbarReset,*custom);
+    Expect(edgesReset&&!edgesReset->customLocation&&
+           edgesReset->location==lume::taskbar::Location::Bottom,"reset returns the taskbar to the bottom edge");
+    for (const auto* edge : {L"v1|taskbar|location|left", L"v1|taskbar|location|right",
+                             L"v1|taskbar|location|bottom"}) {
+        Expect(ParsePageCommand(edge) != PageCommand::Invalid, "every supported taskbar edge parses");
+    }
     for (int delay = 3; delay <= 60; ++delay) {
         const auto message = L"v1|icons|delay|" + std::to_wstring(delay);
         Expect(ParsePageCommand(message) ==

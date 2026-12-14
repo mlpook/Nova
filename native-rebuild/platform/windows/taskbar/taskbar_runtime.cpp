@@ -23,7 +23,8 @@ bool Equal(const taskbar::Status& a, const taskbar::Status& b) {
         a.running == b.running && a.pendingRecovery == b.pendingRecovery && a.taskbars == b.taskbars &&
         a.active == b.active && a.hideApplied == b.hideApplied &&
         a.effectiveAutoHide == b.effectiveAutoHide && a.fullyHidden == b.fullyHidden &&
-        a.autoHideDemand == b.autoHideDemand;
+        a.autoHideDemand == b.autoHideDemand && a.locationApplied == b.locationApplied &&
+        a.location == b.location;
 }
 bool Equal(const taskbar::TransparencyStatus& a, const taskbar::TransparencyStatus& b) {
     return a.effectStatus == b.effectStatus && a.taskbarType == b.taskbarType && a.stage == b.stage && a.hresult == b.hresult &&

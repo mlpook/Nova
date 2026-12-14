@@ -37,10 +37,67 @@ bool IsOfficialUpdateUrl(std::string_view url) noexcept {
     const auto end = url.find('/', prefix.size());
     if (end == url.npos) return false;
     const auto host = url.substr(prefix.size(), end - prefix.size());
-    return host == "lumedesktop.com" || host == "www.lumedesktop.com" || host == "static.lumedesktop.com";
+    // Nova installers are distributed as GitHub Release assets. Keep the
+    // allow-list exact: the upstream hosts must never answer an update again.
+    return host == "github.com";
+}
+
+// GitHub's /releases/latest payload is not the flat manifest EvaluateManifest
+// consumes. Translate it into the same shape so the existing strict checks
+// (version, size, sha256, verified URL) still apply untouched. A release is
+// only accepted with a NovaSetup-<version>.exe asset and an explicit
+// "sha256:<64 hex>" line in the body; anything else fails closed.
+std::string GitHubReleaseToManifest(std::string_view body) {
+    try {
+        const auto release = detail::ParseObject(body);
+        const auto tag = release.at("tag_name").get<std::string>();
+        // Accept both "1.2.0" and the common "v1.2.0" tag spelling.
+        const auto version = (!tag.empty() && tag[0] == 'v') ? tag.substr(1) : tag;
+        if (!CompareVersions(version, "0.0")) return {};
+        if (!release.contains("assets") || !release["assets"].is_array()) return {};
+        const std::string prefix(UpdateAssetPrefix);
+        std::string url;
+        std::uint64_t size = 0;
+        for (const auto& asset : release["assets"]) {
+            if (!asset.is_object() || !asset.contains("name") || !asset["name"].is_string()) continue;
+            const auto name = asset["name"].get<std::string>();
+            if (name.substr(0, prefix.size()) != prefix) continue;
+            if (name.substr(prefix.size()) != version + ".exe") continue;
+            if (!asset.contains("browser_download_url") || !asset["browser_download_url"].is_string()) continue;
+            if (!asset.contains("size") || !asset["size"].is_number_unsigned()) continue;
+            url = asset["browser_download_url"].get<std::string>();
+            size = asset["size"].get<std::uint64_t>();
+            break;
+        }
+        if (url.empty() || !IsOfficialUpdateUrl(url)) return {};
+        std::string notes;
+        if (release.contains("body") && release["body"].is_string()) notes = release["body"].get<std::string>();
+        std::string checksum;
+        const std::string key = "sha256:";
+        for (std::size_t at = notes.find(key); at != notes.npos; at = notes.find(key, at + key.size())) {
+            auto value = notes.substr(at + key.size());
+            value.erase(0, value.find_first_not_of(" \t\r\n"));
+            value.erase(value.find_first_not_of("0123456789abcdefABCDEF"));
+            if (value.size() == 64) { checksum = value; break; }
+        }
+        if (checksum.empty()) return {};
+        using Json = nlohmann::json;
+        return Json{{"version", version}, {"runtime", NativeRuntime}, {"channel", NativeChannel},
+                    {"downloadUrl", url}, {"sha256", checksum}, {"size", size}}.dump();
+    } catch (...) { return {}; }
 }
 ManifestResult EvaluateManifest(std::string_view body, std::string_view current) noexcept {
     try {
+        // Nova's transport reads GitHub Releases. Detect that payload and fold
+        // it into the flat manifest the strict policy below already validates.
+        // A plain manifest is still accepted so injected transports and older
+        // tests keep working; an unusable GitHub release converts to "" and is
+        // rejected as a manifest error, never treated as "current".
+        if (body.find("\"tag_name\"") != body.npos && body.find("\"assets\"") != body.npos) {
+            const auto converted = GitHubReleaseToManifest(body);
+            if (converted.empty()) return {{"error", {}, 0}, "update-manifest"};
+            return EvaluateManifest(converted, current);
+        }
         const auto json = detail::ParseObject(body);
         const auto version = json.at("version").get<std::string>();
         const auto comparison = CompareVersions(version, current);

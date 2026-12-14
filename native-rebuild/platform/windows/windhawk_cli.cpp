@@ -2,6 +2,7 @@
 
 #include "platform/windows/text_util.h"
 #include "platform/windows/diagnostics/runtime_log.h"
+#include "platform/windows/local_settings_file_store.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cwctype>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <stdlib.h>
@@ -989,6 +991,27 @@ int RunEngineWatchdogIfRequested() {
     bool validPid = false;
     DWORD parentPid = 0;
     if (!IsWatchdogInvocation(validPid, parentPid)) return -1;
+    // This branch returns before the normal start-up path sets a log root, so
+    // every outcome here used to be invisible: nothing in the log recorded
+    // whether the cleanup ran at all, which made "the app is closed but the mods
+    // still run" impossible to diagnose. Point at the shell's own folder first.
+    if (const auto dataRoot = GetUserDataRootPath(); !dataRoot.empty())
+        diag::Initialize(std::filesystem::u8path(dataRoot) / L"Diagnostics");
+    // 停服失败才是用户看到的那一幕：模块还挂在 explorer 里。把结果写下来，
+    // 以后不必再靠进程列表反推。先停服务（会连带卸载已注入的模块），再扫残留。
+    const auto sweep = [](const char* reason) {
+        if (AnotherNovaInstanceOwnsShell()) {
+            diag::Log("engine-watchdog", std::string(reason) +
+                ": another shell owns the engine, left running on purpose");
+            return;
+        }
+        const bool stopped = SetWindhawkEngineRunning(false);
+        StopEngineProcesses();
+        diag::Log("engine-watchdog", std::string(reason) +
+            (stopped ? ": engine service stopped, helpers swept" : ": engine stop FAILED, helpers swept"));
+    };
+    diag::Log("engine-watchdog", "watching pid " + std::to_string(parentPid) +
+        (validPid ? "" : " (invalid pid, nothing to wait for)"));
     // pid 不合法时不做任何收尾，直接退出，免得把仍在运行的 Nova 的服务误停。
     if (!validPid) return 0;
     // 打开父进程句柄；拿到的是进程对象本身，不会被 PID 回收影响。父进程明明还在、
@@ -999,10 +1022,7 @@ int RunEngineWatchdogIfRequested() {
         if (parent) break;
         if (GetLastError() == ERROR_INVALID_PARAMETER) {
             // PID 已经不存在：父进程在我们打开前就没了，直接去收尾。
-            if (!AnotherNovaInstanceOwnsShell()) {
-                SetWindhawkEngineRunning(false);
-                StopEngineProcesses();
-            }
+            sweep("parent already gone");
             return 0;
         }
         Sleep(100);
@@ -1011,29 +1031,65 @@ int RunEngineWatchdogIfRequested() {
     WaitForSingleObject(parent, INFINITE);
     CloseHandle(parent);
     // 主程序已经没了。先检查是否有新实例已经接管；有的话绝不能把新内核停掉。
-    if (!AnotherNovaInstanceOwnsShell()) {
-        SetWindhawkEngineRunning(false);
-        StopEngineProcesses();
-    }
+    sweep("parent exited");
     return 0;
+}
+
+// 第二个 Nova.exe 和主程序同名，任务管理器「结束任务」、或任何按名字批量结束
+// 进程的工具，都会把看门狗一起带走，注入服务就留下来了——这正是「关掉软件后
+// 模块还在跑」的那条路。改成同目录下的独立镜像名：目录不变，StopEngineProcesses
+// 仍能算出 <安装目录>\engine\；名字不同，就不会被连带清扫。
+std::wstring WatchdogImage(const std::wstring& self) {
+    const std::wstring directory = ModuleDirectory();
+    if (directory.empty()) return {};
+    const std::wstring candidate = directory + L"\\engine-watchdog.exe";
+    WIN32_FILE_ATTRIBUTE_DATA mine{}, copy{};
+    if (!GetFileAttributesExW(self.c_str(), GetFileExInfoStandard, &mine)) return {};
+    if (GetFileAttributesExW(candidate.c_str(), GetFileExInfoStandard, &copy) &&
+        copy.nFileSizeLow == mine.nFileSizeLow &&
+        copy.ftLastWriteTime.dwLowDateTime == mine.ftLastWriteTime.dwLowDateTime &&
+        copy.ftLastWriteTime.dwHighDateTime == mine.ftLastWriteTime.dwHighDateTime)
+        return candidate;
+    // 升级后必须换新，否则看门狗会继续跑旧版本的收尾逻辑。
+    if (!CopyFileW(self.c_str(), candidate.c_str(), FALSE)) return {};
+    return candidate;
 }
 
 void StartEngineWatchdog() {
     wchar_t path[32768]{};
     if (!GetModuleFileNameW(nullptr, path, static_cast<DWORD>(ARRAYSIZE(path)))) return;
-    // 用同一个 exe 拉起分离的看门狗：不引入新二进制，也不需要改部署清单。
-    std::wstring command = L"\"" + std::wstring(path) + L"\" --engine-watchdog " +
+    const std::wstring self(path);
+    // 复制不出来（只读安装目录等）就退回用自身：同名看门狗总比没有强。
+    std::wstring image = WatchdogImage(self);
+    if (image.empty()) image = self;
+    // 用同一个可执行体拉起分离的看门狗：不引入新依赖，也不需要改部署清单。
+    const std::wstring command = L"\"" + image + L"\" --engine-watchdog " +
         std::to_wstring(GetCurrentProcessId());
-    std::vector<wchar_t> mutableCommand(command.begin(), command.end());
-    mutableCommand.push_back(L'\0');
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
-    if (CreateProcessW(path, mutableCommand.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
-            nullptr, nullptr, &startup, &process)) {
-        CloseHandle(process.hThread);
-        CloseHandle(process.hProcess);
+    // 关掉外层 job 或「结束任务」会连带收掉子进程，看门狗往往还没来得及停服就
+    // 一起没了。先试着脱离 job 启动；外层 job 不允许脱离时 CreateProcess 会失败，
+    // 那就退回普通子进程，至少保留原有能力，绝不因为这一步把启动搞挂。
+    DWORD failure = ERROR_SUCCESS;
+    for (const DWORD flags : {CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW}) {
+        std::vector<wchar_t> line(command.begin(), command.end());
+        line.push_back(L'\0');
+        if (CreateProcessW(image.c_str(), line.data(), nullptr, nullptr, FALSE, flags,
+                nullptr, nullptr, &startup, &process)) {
+            const std::string name = lume::text::Utf8(image.substr(image.find_last_of(L'\\') + 1));
+            diag::Log("engine-watchdog", "started " + name + " pid=" +
+                std::to_string(process.dwProcessId) +
+                ((flags & CREATE_BREAKAWAY_FROM_JOB) ? " breakaway=1" : " breakaway=0"));
+            CloseHandle(process.hThread);
+            CloseHandle(process.hProcess);
+            return;
+        }
+        failure = GetLastError();
     }
+    // No watchdog means an abnormal exit would leave the injection service and its
+    // mods running, so a failure here is worth a line even though startup goes on.
+    diag::Log("engine-watchdog", "could not start, error=" + std::to_string(failure));
 }
 
 }  // namespace lume::platform::windows

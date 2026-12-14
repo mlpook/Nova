@@ -20,10 +20,11 @@ const text={
     supportPrivacy:'报告包含系统与显卡信息、各组件状态、运行日志和崩溃记录，不包含账号密码、登录凭据和位置信息。报告只保存在你的桌面，由你决定发给谁。',
     supportCreate:'生成诊断报告',supportLogs:'打开日志文件夹',supportWorking:'正在生成诊断报告…',
     supportCopy:'复制诊断信息',supportCopying:'正在收集诊断信息…',supportCopied:'诊断信息已复制，可直接粘贴到评论区或聊天里。',
-    supportChecks:'启动自检',supportChecking:'正在检查…',supportCheckOk:'正常',supportCheckProblem:'异常',supportCheckUnknown:'未知',supportFix:'建议：',
-    supportHelp:'解决方式请查看',supportDocument:'官方bug解决文档',
+    supportChecks:'启动自检',supportChecking:'正在检查…',supportCheckOk:'正常',supportCheckNotice:'提示',supportCheckProblem:'异常',supportCheckUnknown:'未知',supportFix:'建议：',
     supportDone:'已保存到桌面：{file}，请把这个文件发给我们。',supportFailed:'生成失败：{error}',supportUnavailable:'当前无法生成诊断报告。',
-    language:'语言',languageDescription:'选择 Nova 的显示语言。',balancedMode:'均衡模式',
+    language:'语言',languageDescription:'选择 Nova 的显示语言。',
+    uiTheme:'外观主题',uiThemeDescription:'「跟随系统」会随 Windows 的浅色/深色设置自动切换。',
+    uiThemeSystem:'跟随系统',uiThemeLight:'浅色',uiThemeDark:'深色',balancedMode:'均衡模式',
     interfaceScale:'界面缩放',interfaceScaleRatio:'缩放比例',
     interfaceScaleDescription:'等比例调整管理界面的窗口、文字和控件大小，默认 75%。',
     balancedDescription:'动态壁纸以 30 fps 播放；使用其他软件时停止播放器释放资源，回到桌面后恢复。',autostartLabel:'开机时自动启动 Nova',
@@ -62,10 +63,11 @@ const text={
     supportPrivacy:'The report contains system and graphics information, component states, runtime logs and crash records. It never includes passwords, sign-in credentials or your location. It is saved on your desktop and you decide who receives it.',
     supportCreate:'Create diagnostic report',supportLogs:'Open log folder',supportWorking:'Creating the diagnostic report…',
     supportCopy:'Copy diagnostic info',supportCopying:'Collecting diagnostic info…',supportCopied:'Diagnostic info copied. Paste it into a comment or chat.',
-    supportChecks:'Startup self-check',supportChecking:'Checking…',supportCheckOk:'OK',supportCheckProblem:'Problem',supportCheckUnknown:'Unknown',supportFix:'Suggestion: ',
-    supportHelp:'For solutions, see',supportDocument:'Official bug troubleshooting guide',
+    supportChecks:'Startup self-check',supportChecking:'Checking…',supportCheckOk:'OK',supportCheckNotice:'Notice',supportCheckProblem:'Problem',supportCheckUnknown:'Unknown',supportFix:'Suggestion: ',
     supportDone:'Saved to your desktop: {file}. Please send this file to us.',supportFailed:'Could not create the report: {error}',supportUnavailable:'The diagnostic report is not available right now.',
-    language:'Language',languageDescription:'Choose the display language for Nova.',balancedMode:'Balanced mode',
+    language:'Language',languageDescription:'Choose the display language for Nova.',
+    uiTheme:'Appearance',uiThemeDescription:'Follow Windows switches between the light and dark palette automatically.',
+    uiThemeSystem:'Follow Windows',uiThemeLight:'Light',uiThemeDark:'Dark',balancedMode:'Balanced mode',
     interfaceScale:'Interface scale',interfaceScaleRatio:'Scale',
     interfaceScaleDescription:'Scale the manager window, text and controls together. Default: 75%.',
     balancedDescription:'Play video wallpapers at 30 fps. Release the player while other apps are active and resume on the desktop.',autostartLabel:'Start Nova with Windows',
@@ -155,6 +157,9 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     <div class="application-settings__body"><div class="application-settings__panel" data-settings-panel="general">
     <div class="application-settings__fields"><label class="application-settings__field"><span class="application-settings__label" data-settings-text="language"></span>
     <select data-setting="language"><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option><option value="en">English</option></select></label>
+    <div class="application-settings__field"><div class="application-settings__label" data-settings-text="uiTheme"></div>
+    <select data-setting="uiTheme"><option value="system" data-settings-text="uiThemeSystem"></option><option value="light-blue" data-settings-text="uiThemeLight"></option><option value="dark-violet" data-settings-text="uiThemeDark"></option></select>
+    <p class="application-settings__description" data-settings-text="uiThemeDescription"></p></div>
     <div class="application-settings__field"><label class="application-settings__switch-row"><span class="application-settings__label" data-settings-text="autostartLabel"></span>
     <input type="checkbox" role="switch" data-setting="autostart"></label></div>
     <div class="application-settings__field" data-panel-shortcut-field>
@@ -213,8 +218,8 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
   host.replaceChildren(root);
   const $=selector=>root.querySelector(selector),panels=[...root.querySelectorAll('[data-settings-panel]')];
   const account=mountAccount($('[data-account-host]'),{bridge,onBusyChange:onAccountBusyChange});
-  let state={revision:-1,language:'zh-CN',balancedMode:true,autostart:true,updateReminders:true,panelShortcut:0,busy:false,error:'',update:{status:'idle',version:'',progress:0}};
-  let confirmed={language:'zh-CN',balancedMode:true,autostart:true,updateReminders:true,interfaceScale:75,panelShortcut:0};
+  let state={revision:-1,language:'zh-CN',uiTheme:'system',balancedMode:true,autostart:true,updateReminders:true,panelShortcut:0,busy:false,error:'',update:{status:'idle',version:'',progress:0}};
+  let confirmed={language:'zh-CN',uiTheme:'system',balancedMode:true,autostart:true,updateReminders:true,interfaceScale:75,panelShortcut:0};
   let section='general',pending=null,localError='',localNotice='',disposed=false,requested=false,
     displayLanguage='zh-CN',pendingDiagnosticClear=null;
   const scroll=new Map();
@@ -224,6 +229,8 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     panels.forEach(panel=>{if(!panel.hidden)scroll.set(panel.dataset.settingsPanel,panel.scrollTop);});
   };
   const effective=key=>pending?.action===key?pending.fields.value:confirmed[key];
+  // theme-boot.js owns the palette; this only forwards the user's choice to it.
+  const applyUiTheme=value=>{try{window.__novaApplyThemePreference?.(value);}catch{}};
   const interfaceScale=mountInterfaceScaleControl($('[data-interface-scale-control]'),{
     onPreview:value=>{
       try{return bridge?.applicationSettings?.('previewInterfaceScale',{value})===true;}catch{return false;}
@@ -296,9 +303,9 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     syncSettingsControlBusy($('[data-settings-action="chooseWallpaperDirectory"]'),busy);
     syncPanelShortcut(busy);
     // "updateReminders" is no longer rendered in the lite build, so it is not synced here.
-    for(const key of ['language','balancedMode','autostart']) {
+    for(const key of ['language','uiTheme','balancedMode','autostart']) {
       const control=root.querySelector('[data-setting="'+key+'"]');
-      if(key==='language')control.value=effective(key);
+      if(key==='language'||key==='uiTheme')control.value=effective(key);
       else {control.checked=effective(key);control.setAttribute('aria-checked',String(effective(key)));}
       syncSettingsControlBusy(control,busy);
     }
@@ -391,7 +398,7 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
       const row=doc.createElement('p');
       row.className='application-settings__diagnostics-evidence-item';
       row.dataset.checkStatus=check.status;
-      const mark=check.status==='ok'?t.supportCheckOk:check.status==='problem'?t.supportCheckProblem:t.supportCheckUnknown;
+      const mark=check.status==='ok'?t.supportCheckOk:check.status==='notice'?t.supportCheckNotice:check.status==='problem'?t.supportCheckProblem:t.supportCheckUnknown;
       row.textContent=`[${mark}] ${check.title}${check.detail?'：'+check.detail:''}`;
       list.append(row);
       if(check.fix){const fix=doc.createElement('p');fix.className='application-settings__diagnostics-evidence-item';fix.textContent=t.supportFix+check.fix;list.append(fix);}
@@ -461,9 +468,12 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
     if(message.revision<=state.revision)return true;
     state={...message,update:{...message.update}};
     // settled 快照始终携带 native 已确认值；回滚失败也必须显示实际值，不能捏造恢复成功。
-    if(!message.busy)confirmed={language:message.language,balancedMode:message.balancedMode,
+    if(!message.busy)confirmed={language:message.language,uiTheme:message.uiTheme??'system',balancedMode:message.balancedMode,
       autostart:message.autostart,updateReminders:message.updateReminders??true,interfaceScale:message.interfaceScale??75,
       panelShortcut:message.panelShortcut??0};
+    // The snapshot is authoritative: a settings file changed elsewhere, or a fresh
+    // install, has to reach the window and not just this page.
+    if(!message.busy && message.uiTheme) applyUiTheme(message.uiTheme);
     if(pending && !message.busy && message.revision>pending.revision)pending=null;
     localError='';sync();
     return true;
@@ -562,10 +572,14 @@ export function mountApplicationSettings(host,{bridge,onBack=()=>{},onLanguage=(
   };
   const onChange=event=>{
     const key=event.target.dataset.setting;
-    if(!['language','balancedMode','autostart','updateReminders'].includes(key))return;
+    if(!['language','uiTheme','balancedMode','autostart','updateReminders'].includes(key))return;
     if(event.target.getAttribute('aria-disabled')==='true') {sync();return;}
-    const value=key==='language'?event.target.value:event.target.checked;
+    const value=(key==='language'||key==='uiTheme')?event.target.value:event.target.checked;
     if(key==='language' && !['zh-CN','zh-TW','en'].includes(value)) {sync();return;}
+    if(key==='uiTheme' && !['system','light-blue','dark-violet'].includes(value)) {sync();return;}
+    // Apply the palette right away: waiting for the host round-trip would leave
+    // the window on the previous colours until the next snapshot arrives.
+    if(key==='uiTheme') applyUiTheme(value);
     request(key,{value});
   };
   const onInput=event=>{

@@ -602,8 +602,6 @@ struct DesktopApplication::State {
             if(const auto windhawk=ParseWindhawkCommand(message)){HandleWindhawkCommand(*windhawk);return;}
             if(const auto report=ParseDiagnosticReportCommand(message)) {
                 if(report->action=="open-logs")OpenLogFolder();
-                else if(report->action=="open-help")
-                    ShellExecuteW(window.Handle(),L"open",L"https://www.lumedesktop.com/bugs.html",nullptr,nullptr,SW_SHOWNORMAL);
                 else if(report->action=="copy")StartDiagnosticJob(DiagnosticJob::Copy,report->note);
                 else if(report->action=="self-check")StartDiagnosticJob(DiagnosticJob::Check,{});
                 else StartDiagnosticJob(DiagnosticJob::Report,report->note);
@@ -1020,7 +1018,10 @@ struct DesktopApplication::State {
         const auto type=value.value("type",std::string{});
         if(type.size()<7||type.compare(type.size()-6,6,"-state")!=0||type.rfind("music",0)==0||type=="resource-snapshot")return;
         std::string signature;
-        for(const auto* field:{"error","catalogError","weatherError","materialStatus","loadStatus","status","enabled","running","mode","pendingRecovery"}) {
+        // The taskbar's screen edge and custom-position switch belong here too:
+        // they are the only settings whose whole effect is invisible in this
+        // signature, so a bug in them left no trace in the log at all.
+        for(const auto* field:{"error","catalogError","weatherError","materialStatus","loadStatus","status","enabled","running","mode","pendingRecovery","customLocation","location"}) {
             const auto item=value.find(field);
             if(item==value.end())continue;
             if(item->is_string())signature+=std::string(" ")+field+"="+item->get<std::string>();

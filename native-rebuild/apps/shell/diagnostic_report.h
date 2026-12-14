@@ -33,7 +33,7 @@ DiagnosticReportResult WriteDiagnosticReport(const DiagnosticReportInput& input)
 std::string DiagnosticText(const DiagnosticReportInput& input);
 // Page command {"version":1,"scope":"diagnostic-report","action":"...","note":"..."}.
 struct DiagnosticReportCommand {
-    std::string action;  // create | open-logs | copy | self-check | open-help
+    std::string action;  // create | open-logs | copy | self-check
     std::string note;
 };
 std::optional<DiagnosticReportCommand> ParseDiagnosticReportCommand(std::wstring_view message);

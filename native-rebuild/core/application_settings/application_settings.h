@@ -12,7 +12,14 @@ namespace lume::application_settings {
 inline constexpr char CurrentVersion[] = "1.1.6";
 inline constexpr char NativeRuntime[] = "native-win32";
 inline constexpr char NativeChannel[] = "native-verification";
-inline constexpr char ManifestUrl[] = "https://lumedesktop.com/updates.json";
+// Nova is an independent fork: its update source is this repository's GitHub
+// Releases, never the upstream project's manifest. The release that carries a
+// Nova installer must include an asset named NovaSetup-<version>.exe and put a
+// line "sha256:<64 hex>" in the release body so the installer stays verified.
+inline constexpr char UpdateRepository[] = "mlpook/Nova";
+inline constexpr char ManifestUrl[] = "https://api.github.com/repos/mlpook/Nova/releases/latest";
+inline constexpr char UpdateAssetPrefix[] = "NovaSetup-";
+inline constexpr char UpdateUserAgent[] = "Nova/1.1.6 (Windows desktop; https://github.com/mlpook/Nova)";
 
 struct Preferences {
     std::string language = "zh-CN";
@@ -24,7 +31,8 @@ struct Preferences {
     // 75 preserves the current manager layout; smaller values scale it as a whole.
     int interfaceScale = 75;
     std::vector<std::string> gamePrograms;
-    std::string uiTheme = "dark-violet";
+    // "system" follows the Windows light/dark switch; the other two pin a palette.
+    std::string uiTheme = "system";
     bool updateReminders = true;
     // Global shortcut that toggles the manager panel, encoded like the Dock
     // summon key: VK + 256 * modifiers with Alt=1, Ctrl=2, Shift=4, Win=8.
@@ -109,6 +117,9 @@ DecodedPreferences DecodePreferences(std::string_view bytes) noexcept;
 std::string EncodePreferences(const Preferences& preferences);
 std::optional<int> CompareVersions(std::string_view left, std::string_view right) noexcept;
 ManifestResult EvaluateManifest(std::string_view body, std::string_view current = CurrentVersion) noexcept;
+// Converts a GitHub /releases/latest response into the flat manifest above.
+// Returns an empty string when the release has no verifiable Nova installer.
+std::string GitHubReleaseToManifest(std::string_view body);
 bool IsOfficialUpdateUrl(std::string_view value) noexcept;
 std::optional<std::wstring> StartupCommand(std::wstring_view executable) noexcept;
 StartupEntry EnabledStartupEntry(std::wstring_view command);

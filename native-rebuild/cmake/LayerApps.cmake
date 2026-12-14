@@ -2,6 +2,12 @@
 # Statements keep their original relative order; a library sits in the highest
 # layer any of its sources belong to.
 
+# The icon is referenced by the resource script rather than #included, so the
+# compiler never sees it as a dependency on its own: replacing nova.ico used to
+# relink the executables against a stale .res and leave the old artwork in them.
+set_source_files_properties(platform/windows/lume_app.rc PROPERTIES
+  OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/nova.ico")
+
 add_executable(LumeLauncher WIN32 apps/launcher/main.cpp platform/windows/lume_app.rc)
 
 add_executable(LumeShell WIN32 apps/shell/main.cpp platform/windows/lume_app.rc)
@@ -85,7 +91,7 @@ target_link_libraries(LumeMusicHost PRIVATE lume-music-host-runtime lume-music-h
 target_link_libraries(LumeShell PRIVATE lume-native-clock)
 add_dependencies(LumeShell lume-material-dll)
 
-add_executable(LumeIconHost WIN32 platform/windows/organizer/organizer_icon_host.cpp)
+add_executable(LumeIconHost WIN32 platform/windows/organizer/organizer_icon_host.cpp platform/windows/lume_app.rc)
 target_include_directories(LumeIconHost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(LumeIconHost PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
 target_link_libraries(LumeIconHost PRIVATE shell32 windowscodecs ole32 uuid)

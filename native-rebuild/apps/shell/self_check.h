@@ -9,7 +9,10 @@ namespace lume::shell {
 // libraries (the "msvcp140.dll" error), the wallpaper player and its GPU
 // decoding, and what keeps the transparent taskbar from starting. A check
 // that cannot tell reports Unknown, never Ok. Read-only; safe off the UI thread.
-enum class CheckStatus { Ok, Problem, Unknown };
+// Notice covers a state that is fully known and working as designed, but that a
+// user will look for and not find (e.g. Windows never auto-hides a top taskbar):
+// reporting it as Unknown made a definite answer read like an unfinished check.
+enum class CheckStatus { Ok, Notice, Problem, Unknown };
 struct SelfCheck {
     std::string id;       // runtime | wallpaper | helpers | gpu-decode | taskbar
     CheckStatus status = CheckStatus::Unknown;

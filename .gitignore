@@ -7,6 +7,7 @@ native-rebuild/music-runtime/node_modules/
 native-rebuild/music-runtime/dist/
 native-rebuild/music-runtime/runtime/
 LumeSetup-*.exe
+NovaSetup-*.exe
 *.user
 *.suo
 *.log
@@ -36,4 +37,7 @@ cache/
 
 # 本地抓图/诊断小工具（自用，含本机路径，不入库）
 thumbtest/
+
+# 本机构建辅助脚本（VS/SDK 绝对路径只在这台机器上成立，不入库）
+_build_nova.bat
 

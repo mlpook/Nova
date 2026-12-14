@@ -5,6 +5,7 @@ export const initialSystemFeatureState = () => ({
     manuallyHidden:false,desktops:0,autoHidden:0,pendingRestores:0},
   iconsStatus:"loading",iconsError:"",iconsLoadStatus:"fresh",
   taskbar:{enabled:false,running:false,transparentTaskbar:true,autoHideTaskbar:false,hideBehavior:'auto-hide',
+    customLocation:false,location:'bottom',locationApplied:false,
     applying:false,pendingRecovery:false,taskbars:0,mode:"unavailable",effectStatus:'inactive',taskbarType:'unknown',stage:'',hresult:0,
     registeredTaskbars:0,backgrounds:0,appliedTaskbars:0,hideApplied:false,effectiveAutoHide:false,fullyHidden:false,autoHideDemand:false},
   taskbarStatus:"loading",taskbarError:"",taskbarLoadStatus:"fresh",taskbarRevision:0,taskbarRequestRevision:null,taskbarPending:null,
@@ -29,9 +30,11 @@ export function taskbarDisplayedPreferences(state) {
 export function reduceSystemFeatureState(state,event) {
   if(event.type==='request') {
     if(event.scope==='taskbar') {
-      const property={enabled:'enabled',transparent:'transparentTaskbar',autoHide:'autoHideTaskbar'}[event.key];
-      const pending=event.key==='reset'?{transparentTaskbar:true,autoHideTaskbar:false,hideBehavior:'auto-hide'}:
+      const property={enabled:'enabled',transparent:'transparentTaskbar',autoHide:'autoHideTaskbar',
+        locationCustom:'customLocation'}[event.key];
+      const pending=event.key==='reset'?{transparentTaskbar:true,autoHideTaskbar:false,hideBehavior:'auto-hide',customLocation:false,location:'bottom'}:
         event.key==='hideBehavior'&&['auto-hide','fully-hidden'].includes(event.value)?{hideBehavior:event.value}:
+        event.key==='location'&&['top','left','right','bottom'].includes(event.value)?{location:event.value}:
         property&&typeof event.value==='boolean'?{[property]:event.value}:null;
       return {...state,taskbarStatus:'saving',taskbarRequestRevision:state.taskbarRevision,taskbarPending:pending};
     }
@@ -43,6 +46,13 @@ export function reduceSystemFeatureState(state,event) {
     if(event.scope==='minimize')return {...state,minimizeStatus:'unavailable'};
     if(event.scope==='icons')return {...state,iconsStatus:'unavailable'};
   }
+  // A request whose answer never arrives must not leave the controls disabled
+  // forever: fall back to the last confirmed values so the user can try again.
+  if(event.type==='stalled') {
+    if(event.scope==='taskbar')return {...state,taskbarStatus:'idle',taskbarRequestRevision:null,taskbarPending:null};
+    if(event.scope==='minimize')return {...state,minimizeStatus:'idle'};
+    if(event.scope==='icons')return {...state,iconsStatus:'idle'};
+  }
   if(event.type==='host') {
     const m=event.message;
     if(m.type==="taskbar-state") {
@@ -51,18 +61,20 @@ export function reduceSystemFeatureState(state,event) {
         (m.enabled&&!m.running) || (!m.enabled&&m.running&&!m.autoHideDemand);
       const pending=m.applying || (state.taskbarRequestRevision!==null && m.revision<=state.taskbarRequestRevision && !failed);
       const confirmed=(!m.enabled||!m.transparentTaskbar||m.effectStatus==='applied') &&
-        (!((m.enabled&&m.autoHideTaskbar)||m.autoHideDemand)||m.hideApplied===true);
+        (!((m.enabled&&m.autoHideTaskbar)||m.autoHideDemand)||m.hideApplied===true) &&
+        (!(m.enabled&&m.customLocation)||m.locationApplied===true);
       const completed=state.taskbarRequestRevision!==null && m.revision>state.taskbarRequestRevision && !pending && !failed && confirmed && m.loadStatus==="loaded";
-      const {enabled,running,transparentTaskbar,autoHideTaskbar,hideBehavior,applying,pendingRecovery,taskbars,mode}=m;
+      const {enabled,running,transparentTaskbar,autoHideTaskbar,hideBehavior,customLocation,location,applying,pendingRecovery,taskbars,mode}=m;
       // Hold the confirmed values only while the page's own request is in
       // flight. A host-side apply (startup Restore) reports the real
       // preferences; holding the page placeholder would show an enabled
       // feature as off until the apply completes.
-      const preferences=m.applying && state.taskbarRequestRevision!==null ? {enabled:state.taskbar.enabled,transparentTaskbar:state.taskbar.transparentTaskbar,autoHideTaskbar:state.taskbar.autoHideTaskbar,hideBehavior:state.taskbar.hideBehavior} : {enabled,transparentTaskbar,autoHideTaskbar,hideBehavior};
+      const preferences=m.applying && state.taskbarRequestRevision!==null ? {enabled:state.taskbar.enabled,transparentTaskbar:state.taskbar.transparentTaskbar,autoHideTaskbar:state.taskbar.autoHideTaskbar,hideBehavior:state.taskbar.hideBehavior,customLocation:state.taskbar.customLocation,location:state.taskbar.location} : {enabled,transparentTaskbar,autoHideTaskbar,hideBehavior,customLocation,location};
       return {...state,taskbar:{...preferences,running,applying,pendingRecovery,taskbars,mode,
         effectStatus:m.effectStatus || (enabled&&transparentTaskbar?'pending':'inactive'),taskbarType:m.taskbarType||'unknown',stage:m.stage||'',hresult:m.hresult||0,
         registeredTaskbars:m.registeredTaskbars||0,backgrounds:m.backgrounds||0,appliedTaskbars:m.appliedTaskbars||0,
-        hideApplied:m.hideApplied===true,effectiveAutoHide:m.effectiveAutoHide===true,fullyHidden:m.fullyHidden===true,autoHideDemand:m.autoHideDemand===true},
+        hideApplied:m.hideApplied===true,effectiveAutoHide:m.effectiveAutoHide===true,fullyHidden:m.fullyHidden===true,autoHideDemand:m.autoHideDemand===true,
+        locationApplied:m.locationApplied===true},
         taskbarRevision:m.revision,taskbarRequestRevision:pending?state.taskbarRequestRevision:null,
         taskbarPending:pending?state.taskbarPending:null,
         taskbarError:m.error,taskbarLoadStatus:m.loadStatus,

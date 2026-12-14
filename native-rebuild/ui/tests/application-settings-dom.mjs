@@ -125,12 +125,8 @@ try {
   controller.show('support');
   assert.equal(find('[data-settings-heading]').textContent,'问题反馈');
   assert.equal(find('[data-settings-panel="support"]').hidden,false,'正式反馈页面允许通过导航打开');
-  assert.equal(find('[data-settings-text="supportHelp"]').textContent,'解决方式请查看');
-  const supportDocument=find('a[data-support-action="open-help"]');
-  assert.equal(supportDocument.textContent,'官方bug解决文档');
-  assert.equal(supportDocument.href,'https://www.lumedesktop.com/bugs.html');
-  supportDocument.click();
-  assert.deepEqual(commands.at(-1),['diagnostic-report','open-help','']);
+  assert.equal(host.querySelector('[data-settings-text="supportHelp"]'),null,'已移除官方bug文档入口');
+  assert.equal(host.querySelector('[data-support-action="open-help"]'),null,'不再渲染上游帮助链接');
   controller.show('general');
   sent=false;
   change('[data-setting="balancedMode"]',false);

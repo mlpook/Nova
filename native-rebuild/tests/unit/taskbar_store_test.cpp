@@ -47,8 +47,38 @@ int main() {
           decoded.preferences.autoHideTaskbar, "journal exact roundtrip preserves saved auto-hide on");
     auto legacy = nlohmann::json::parse(text);
     legacy["version"] = 1; legacy.erase("hideBehavior"); legacy.erase("hiddenTaskbars");
+    legacy.erase("customLocation"); legacy.erase("location");
+    legacy.erase("ownsLocation"); legacy.erase("originalLocation");
     Check(Decode(legacy.dump(), decoded) && decoded.preferences.hideBehavior == HideBehavior::AutoHide &&
           decoded.hiddenTaskbars.empty() && decoded.ownsAutoHide, "version 1 migrates without losing recovery or changing hiding behavior");
+    // A record written before the screen edge existed must still load, and must
+    // not claim an edge it never touched.
+    auto previous = nlohmann::json::parse(text);
+    previous["version"] = 2;
+    previous.erase("customLocation"); previous.erase("location");
+    previous.erase("ownsLocation"); previous.erase("originalLocation");
+    Check(Decode(previous.dump(), decoded) && !decoded.preferences.customLocation &&
+          decoded.preferences.location == Location::Bottom && !decoded.ownsLocation,
+          "version 2 migrates to an untouched screen edge");
+    source.preferences.customLocation = true;
+    source.preferences.location = Location::Left;
+    source.ownsLocation = true;
+    source.originalLocation = Location::Bottom;
+    Check(Encode(source, text) && Decode(text, decoded) && decoded.preferences.customLocation &&
+          decoded.preferences.location == Location::Left && decoded.ownsLocation &&
+          decoded.originalLocation == Location::Bottom,
+          "custom screen edge and its original survive durable roundtrip");
+    for (const auto& invalidLocation : {nlohmann::json("diagonal"), nlohmann::json(9), nlohmann::json(true)}) {
+        auto bad = nlohmann::json::parse(text); bad["location"] = invalidLocation;
+        Check(!Decode(bad.dump(), decoded), "invalid taskbar edge rejected");
+    }
+    {
+        auto bad = nlohmann::json::parse(text); bad["originalLocation"] = 4;
+        Check(!Decode(bad.dump(), decoded), "out-of-range original edge rejected");
+    }
+    source.preferences.customLocation = false;
+    source.preferences.location = Location::Bottom;
+    source.ownsLocation = false;
     source.preferences.hideBehavior = HideBehavior::FullyHidden;
     Visibility hidden; hidden.window = 77; hidden.process = 22; hidden.processCreated = 9876543210ULL;
     hidden.extendedStyle = 0x800a0; hidden.alpha = 177; hidden.layeredFlags = 3; hidden.colorKey = 123; hidden.visible = false;

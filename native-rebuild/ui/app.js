@@ -475,7 +475,31 @@ function receiveNotes(message) {
   state = {...state, notes:{enabled:message.enabled || message.windowOpen, pending:false}};
   syncNotesControls();
 }
+// 宿主偶尔会丢掉一条状态回执（校验不过、进程忙）。若页面因此一直停在
+// saving/loading，所有按钮都会带上 disabled 变得永远点不动，所以进入这两个
+// 状态时挂一个自校验定时器，久等无果就回退到上一次确认值。
+const featureStatusSince=new Map();
+function watchFeatureStatus(){
+  const now=Date.now();
+  for(const scope of ['taskbar','minimize','icons']){
+    const status=state[`${scope}Status`],revision=state[`${scope}Revision`];
+    if(status!=='saving'&&status!=='loading'){featureStatusSince.delete(scope);continue;}
+    const held=featureStatusSince.get(scope);
+    if(held&&held.status===status&&held.revision===revision){
+      if(now-held.at>=5000){
+        featureStatusSince.delete(scope);
+        setTimeout(()=>dispatch({type:'stalled',scope}),0);
+      }
+      continue;
+    }
+    featureStatusSince.set(scope,{status,revision,at:now});
+    setTimeout(()=>{
+      if(state[`${scope}Status`]===status&&state[`${scope}Revision`]===revision)dispatch({type:'stalled',scope});
+    },5200);
+  }
+}
 function render() {
+  watchFeatureStatus();
   interactionMotion.capture();
   radialShortcut.cancel();
   dockSummonShortcut.cancel();
@@ -1069,6 +1093,9 @@ content.addEventListener("click", (event) => {
     if(button.dataset.dockMaterial!==state.dock.material)request('dock','material',button.dataset.dockMaterial);
   } else if (button.dataset.dockPosition) {
     if(button.dataset.dockPosition!==state.dock.positionMode)request('dock','positionMode',button.dataset.dockPosition);
+  } else if (button.dataset.taskbarLocation) {
+    const location=button.dataset.taskbarLocation;
+    if(['top','left','right','bottom'].includes(location)&&location!==(state.taskbar?.location??'bottom'))request('taskbar','location',location);
   } else if (componentCommands.action(button.dataset.action)) return;
   else if (button.dataset.action === "music-toggle")
     ensureMusicDesktopController().then(controller=>{

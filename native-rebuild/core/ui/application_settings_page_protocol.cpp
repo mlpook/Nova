@@ -52,7 +52,8 @@ std::optional<ApplicationSettingsPageCommand> ParseApplicationSettingsPageJson(s
             } else if (command.action == ApplicationSettingsAction::UiTheme) {
                 if (!value.is_string()) return {};
                 command.uiTheme = value.get<std::string>();
-                if (command.uiTheme != "dark-violet" && command.uiTheme != "light-blue") return {};
+                if (command.uiTheme != "system" && command.uiTheme != "dark-violet" &&
+                    command.uiTheme != "light-blue") return {};
             } else if (command.action == ApplicationSettingsAction::RemoveGame) {
                 if (!value.is_number_unsigned() || value>=16) return {};
                 command.gameIndex=value.get<unsigned>();

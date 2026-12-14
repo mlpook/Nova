@@ -575,6 +575,46 @@ button:disabled {
     inset 0 1px 2px rgba(20, 40, 80, 0.12),
     inset 0 -1px 0 rgba(255, 255, 255, 0.8);
 }
+/* A segmented control inside a settings row must never be squeezed by the row's
+   label: the row is a horizontal flex line, so a shrinkable track hands the space
+   to the label, the chips fall below their text width, nowrap text spills over the
+   neighbours and clicks land on the wrong chip. */
+.settings--sidebar:not(.settings--island) .setting-row > .island-appearance__segments {
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: 100%;
+}
+/* A long label and four chips do not always fit one line: let the control drop
+   below the label instead of overflowing the track. */
+.settings--sidebar:not(.settings--island) .setting-row:has(> .island-appearance__segments) {
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+/* Chips follow the track's pill shape instead of poking their square corners out
+   of the rounded ends, and they sit flat rather than casting a drop shadow. */
+.settings--sidebar:not(.settings--island) .setting-row > .island-appearance__segments > button {
+  flex: 0 0 auto;
+  min-width: max-content;
+  padding: 4px 14px;
+  border-radius: var(--lg-r-pill);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: background-color 0.18s var(--lg-snap), color 0.18s var(--lg-snap);
+}
+.settings--sidebar:not(.settings--island) .setting-row > .island-appearance__segments > button[aria-pressed="true"] {
+  background-color: rgba(255, 255, 255, 0.94);
+  background-image: none;
+  color: #101319;
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.18),
+    0 6px 14px -6px rgba(0, 0, 0, 0.5);
+}
+:root[data-ui-theme="light-blue"] .settings--sidebar:not(.settings--island) .setting-row > .island-appearance__segments > button[aria-pressed="true"] {
+  background-color: #ffffff;
+  color: #10203a;
+}
 .HomeModuleHighlight {
   position: absolute;
   top: 4px;
@@ -915,6 +955,48 @@ button:disabled {
   border-color: var(--lg-rim);
   background-color: rgba(12, 14, 20, 0.5);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* ------------------------------------------------- module store in light mode */
+/* 浅色主题下 --lg-rim 仍是 rgba(255,255,255,.75)：白色描边压在白色卡片上，
+   边框等于不存在，卡片在 #f5f5f7 底上只剩一层几乎看不出区别的白。这里给
+   浅色底换一条可见的蓝灰描边，深色主题的高光语义不变。 */
+:root[data-ui-theme="light-blue"] :is(.Card, .wallpaper-card, .island-style-card, .cc-tile, .tb-card),
+:root[data-ui-theme="light-blue"] .WhStoreRow {
+  border-color: rgba(20, 40, 80, 0.13);
+}
+:root[data-ui-theme="light-blue"] :is(.Card, .wallpaper-card, .island-style-card, .cc-tile, .tb-card):hover {
+  border-color: rgba(20, 40, 80, 0.22);
+}
+/* The store rows kept their dark glass in every theme, so even with a light
+   palette the module list still read as a near-black sheet. Same recipe, white
+   glass instead of dark. */
+:root[data-ui-theme="light-blue"] .WhShell {
+  --wh-line: rgba(20, 40, 80, 0.12);
+  --wh-panel: rgba(255, 255, 255, 0.74);
+  --wh-panel-strong: rgba(255, 255, 255, 0.92);
+}
+:root[data-ui-theme="light-blue"] .WhStoreRow {
+  background-color: rgba(255, 255, 255, 0.78);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.18));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 14px 30px -26px rgba(20, 40, 80, 0.28);
+}
+:root[data-ui-theme="light-blue"] .WhStoreRow:hover {
+  background-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 18px 34px -24px rgba(20, 40, 80, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+:root[data-ui-theme="light-blue"] .WhBlock {
+  background-color: rgba(255, 255, 255, 0.72);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.2));
+}
+:root[data-ui-theme="light-blue"] .WhInput,
+:root[data-ui-theme="light-blue"] .WhSelect {
+  background-color: rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 1px 2px rgba(20, 40, 80, 0.1);
 }
 
 /* ------------------------------------------------------------- motion guard */

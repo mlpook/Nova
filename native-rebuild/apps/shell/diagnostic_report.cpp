@@ -752,7 +752,9 @@ std::string Summary(const DiagnosticReportInput& input, const Json& system, cons
     if (!system["relatedSoftware"].empty()) text += "可能冲突的软件: " + system["relatedSoftware"].dump() + "\r\n";
     text += "\r\n启动自检:\r\n";
     for (const auto& check : checks) {
-        const char* mark = check.status == CheckStatus::Ok ? "正常" : check.status == CheckStatus::Problem ? "异常" : "未知";
+        const char* mark = check.status == CheckStatus::Ok ? "正常"
+            : check.status == CheckStatus::Notice ? "提示"
+            : check.status == CheckStatus::Problem ? "异常" : "未知";
         text += "  [" + std::string(mark) + "] " + check.title + (check.detail.empty() ? "" : "：" + check.detail) + "\r\n";
         if (!check.fix.empty()) text += "         建议：" + check.fix + "\r\n";
     }
@@ -841,7 +843,7 @@ std::optional<DiagnosticReportCommand> ParseDiagnosticReportCommand(std::wstring
     if (!value.is_object() || value.value("version", 0) != 1 || value.value("scope", std::string{}) != "diagnostic-report") return std::nullopt;
     DiagnosticReportCommand command{value.value("action", std::string{}), value.value("note", std::string{})};
     if (command.action != "create" && command.action != "open-logs" && command.action != "copy" &&
-        command.action != "self-check" && command.action != "open-help") return std::nullopt;
+        command.action != "self-check") return std::nullopt;
     if (command.note.size() > 4000) command.note.resize(4000);
     return command;
 }

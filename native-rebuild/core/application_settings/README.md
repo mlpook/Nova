@@ -69,7 +69,9 @@ UI 通知通过私有消息窗口分发。`Restore()` 的返回值表示是否�
 ## 更新验收边界
 
 当前开发版本为 `1.0.3.1`。独立更新通知模块安排每日后台检查，
-用户也可手动检查；不自动下载或安装。生产地址固定为 `https://lumedesktop.com/updates.json`，
+用户也可手动检查；不自动下载或安装。生产地址固定为本仓库 GitHub Releases 的 `latest` 接口
+（`https://api.github.com/repos/mlpook/Nova/releases/latest`，只接受 `NovaSetup-<版本>.exe` 附件与
+Release 说明中的 `sha256:<64 位十六进制>`，缺校验和 fail-closed），
 保留 HTTPS 证书验证，拒绝所有重定向。独立异步 WinHTTP 请求具有 15 秒整体截止时间、
 64 KiB 响应大小上限和取消机制，不复用 AccountHTTP，也不占用壁纸下载 worker。
 

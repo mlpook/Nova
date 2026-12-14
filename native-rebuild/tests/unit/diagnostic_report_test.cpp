@@ -411,8 +411,9 @@ int main() {
 
     Check(shell::ParseDiagnosticReportCommand(LR"({"version":1,"scope":"diagnostic-report","action":"create","note":"任务栏"})")->note == "\xE4\xBB\xBB\xE5\x8A\xA1\xE6\xA0\x8F", "create command");
     Check(shell::ParseDiagnosticReportCommand(LR"({"version":1,"scope":"diagnostic-report","action":"open-logs"})").has_value(), "open logs command");
-    for (const auto* action : {L"copy", L"self-check", L"open-help"})
+    for (const auto* action : {L"copy", L"self-check"})
         Check(shell::ParseDiagnosticReportCommand(std::wstring(LR"({"version":1,"scope":"diagnostic-report","action":")") + action + L"\"}").has_value(), "diagnostic support commands");
+    Check(!shell::ParseDiagnosticReportCommand(LR"({"version":1,"scope":"diagnostic-report","action":"open-help"})").has_value(), "upstream help link action is gone");
     const auto text = shell::DiagnosticText(input);
     Check(text.find("Nova 诊断信息") != std::string::npos && text.find("启动自检") != std::string::npos &&
           text.find("日志位置") != std::string::npos && text.find("TASKBAR-NOTE") != std::string::npos, "copied text has version, self-check, log path and note");

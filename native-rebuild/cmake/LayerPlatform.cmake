@@ -224,6 +224,11 @@ target_link_libraries(lume-native-calendar PUBLIC lume-core PRIVATE lume-widget-
 lume_enable_native_warnings(lume-native-calendar)
 
 add_library(lume-ui-integrity STATIC platform/windows/ui_integrity.cpp)
+# The generated manifest is a byproduct of lume-ui-assets; without an explicit
+# object dependency an incremental UI-only build keeps the stale manifest and
+# the app rejects the freshly staged files as damaged on next launch.
+set_property(SOURCE platform/windows/ui_integrity.cpp APPEND PROPERTY
+  OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/generated/ui_integrity_manifest.h")
 target_include_directories(lume-ui-integrity PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE "${CMAKE_BINARY_DIR}/generated")
 target_compile_definitions(lume-ui-integrity PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(lume-ui-integrity PRIVATE bcrypt)

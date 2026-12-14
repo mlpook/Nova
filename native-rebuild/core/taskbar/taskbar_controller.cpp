@@ -89,6 +89,7 @@ bool Controller::RestoreOwned() {
         if (!Save(std::move(next))) { remember(error_); ++i; }
     }
     if (!RestoreHiding()) remember(error_);
+    if (!RestoreLocation()) remember(error_);
     // Restore hiding before a potentially slow or denied core shutdown. A
     // failure restoring the background must not leave the user's taskbar hidden.
     if (record_.ownsCore) {
@@ -102,6 +103,39 @@ bool Controller::RestoreOwned() {
     }
     if (failure != Error::None) return Fail(failure);
     port_.Release(); acquired_ = false; transparencyAcquired_ = false;
+    return true;
+}
+bool Controller::RestoreLocation() {
+    locationApplied_ = false;
+    if (!record_.ownsLocation) return true;
+    Location current = Location::Bottom;
+    auto error = port_.ReadLocation(current);
+    if (error == Error::None && current != record_.originalLocation)
+        error = port_.SetLocation(record_.originalLocation);
+    if (error == Error::None) {
+        auto next = record_; next.ownsLocation = false;
+        if (!Save(std::move(next))) error = error_;
+    }
+    return error == Error::None ? true : Fail(error);
+}
+bool Controller::ApplyLocation(const Preferences& preferences) {
+    locationApplied_ = false;
+    // Windows keeps the edge until the user asks for one, like auto-hide.
+    if (!preferences.customLocation) {
+        if (!RestoreLocation()) return false;
+        locationApplied_ = true;
+        return true;
+    }
+    Location current = Location::Bottom;
+    auto error = port_.ReadLocation(current);
+    if (error != Error::None) return Fail(error);
+    if (!record_.ownsLocation) {
+        auto next = record_; next.ownsLocation = true; next.originalLocation = current;
+        if (!Save(std::move(next))) return false;
+    }
+    if (current != preferences.location &&
+        (error = port_.SetLocation(preferences.location)) != Error::None) return Fail(error);
+    locationApplied_ = true;
     return true;
 }
 bool Controller::RestoreHiding() {
@@ -133,6 +167,16 @@ bool Controller::ApplyHiding(const Preferences& preferences) {
         return true;
     }
     if (yieldedAutoHide_) return true;
+    // Windows only auto-hides a taskbar that sits on the bottom edge. Anywhere else
+    // ABM_SETSTATE is accepted and then ignored, so asking for it could only fail
+    // and park the whole feature in recovery. Full hiding is ours to perform and
+    // still works at every edge, so only the shell-owned auto-hide is skipped here.
+    if (preferences.customLocation && preferences.location != Location::Bottom) {
+        if (preferences.hideBehavior != HideBehavior::FullyHidden) return true;
+        if (!ApplyVisibility(true)) return false;
+        hideApplied_ = true;
+        return true;
+    }
     bool current = false;
     auto error = port_.ReadAutoHide(current);
     if (error != Error::None) return Fail(error);
@@ -163,11 +207,15 @@ bool Controller::MaintainHiding() {
     const auto previousError = error_;
     const bool wasRunning = running_;
     bool ok = true;
-    if ((Effective().enabled || record_.ownsAutoHide || !record_.hiddenTaskbars.empty()) &&
-        !acquired_) ok = Acquire(false);
+    if ((Effective().enabled || record_.ownsAutoHide || record_.ownsLocation ||
+         !record_.hiddenTaskbars.empty()) && !acquired_) ok = Acquire(false);
     if (ok) {
         const auto effective = Effective();
-        ok = effective.enabled ? ApplyHiding(effective) : RestoreHiding();
+        // The edge and hiding stay independent: a failed move must not stop the
+        // taskbar from being hidden or restored.
+        const bool located = effective.enabled ? ApplyLocation(effective) : RestoreLocation();
+        const bool hidden = effective.enabled ? ApplyHiding(effective) : RestoreHiding();
+        ok = located && hidden;
     }
     if (previousError != Error::None) error_ = previousError;
     if (ok) running_ = wasRunning;
@@ -218,14 +266,15 @@ bool Controller::ApplyVisibility(bool fullyHidden) {
 bool Controller::Tick() {
     if (loaded_ == LoadState::Failed) return Fail(Error::Load);
     hideApplied_ = false;
+    locationApplied_ = false;
     Error previousCoreError = Error::None;
     if (initialRecovery_) {
         if (!RestoreOwned()) {
             // Independent recovery has finished, while a previous core still
             // cannot restore. Retain only that work, rather than restoring and
             // reapplying hiding on every subsequent retry.
-            if (!record_.ownsCore || record_.ownsAutoHide || !record_.appearances.empty() ||
-                !record_.hiddenTaskbars.empty()) return false;
+            if (!record_.ownsCore || record_.ownsAutoHide || record_.ownsLocation ||
+                !record_.appearances.empty() || !record_.hiddenTaskbars.empty()) return false;
             previousCoreError = error_;
             initialCoreRecovery_ = true;
         }
@@ -242,7 +291,11 @@ bool Controller::Tick() {
         // the independent recovery path, using its current preferences too.
         return Tick();
     }
+    // The edge is applied before hiding so both work against the final edge, but
+    // a failed move must not stop hiding from being applied or restored.
+    const bool located = ApplyLocation(preferences);
     if (!ApplyHiding(preferences)) return false;
+    if (!located) return false;
     Error error = Error::None;
     if (previousCoreError != Error::None) return Fail(previousCoreError);
     if (initialCoreRecovery_) {
@@ -334,6 +387,8 @@ Status Controller::Snapshot() const {
     status.effectiveAutoHide = effective.enabled && effective.autoHideTaskbar && !yieldedAutoHide_;
     status.fullyHidden = status.effectiveAutoHide && effective.hideBehavior == HideBehavior::FullyHidden;
     status.autoHideDemand = autoHideDemand_;
+    status.locationApplied = locationApplied_;
+    status.location = effective.location;
     return status;
 }
 }  // namespace lume::taskbar

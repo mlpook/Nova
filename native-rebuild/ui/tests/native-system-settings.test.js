@@ -5,10 +5,12 @@ import {initialState,reduce} from '../state.js';
 import {card} from '../pages.js';
 import {taskbarPage,taskbarStatus,taskbarNotice} from '../taskbar.js';
 import {minimizePage,minimizeStatus,minimizeNotice} from '../minimize.js';
+import {initialSystemFeatureState,reduceSystemFeatureState} from '../system-feature-state.js';
 
 const taskbarMessage=(fields={})=>({
   version:1,type:'taskbar-state',enabled:false,running:false,transparentTaskbar:true,
-  autoHideTaskbar:false,hideBehavior:'auto-hide',applying:false,pendingRecovery:false,taskbars:0,mode:'unavailable',
+  autoHideTaskbar:false,hideBehavior:'auto-hide',customLocation:false,location:'bottom',
+  applying:false,pendingRecovery:false,taskbars:0,mode:'unavailable',
   error:'',loadStatus:'fresh',revision:0,...fields,
 });
 const minimizeMessage=(fields={})=>({
@@ -24,6 +26,10 @@ test('taskbar and animation commands are exact and reject extra fields and coerc
   for(const key of ['enabled','transparent','autoHide'])
     for(const value of [false,true])assert.equal(bridge.send('taskbar',key,value),true);
   for(const value of ['auto-hide','fully-hidden'])assert.equal(bridge.send('taskbar','hideBehavior',value),true);
+  for(const value of [false,true])assert.equal(bridge.send('taskbar','locationCustom',value),true);
+  for(const value of ['top','left','right','bottom'])assert.equal(bridge.send('taskbar','location',value),true);
+  assert.equal(bridge.send('taskbar','location','middle'),false);
+  assert.equal(bridge.send('taskbar','locationCustom',1),false);
   for(const key of ['enabled','restore','launch','multiMonitor','unhideTaskbar'])
     for(const value of [false,true])assert.equal(bridge.send('minimize',key,value),true);
   for(const [key,values] of [['durationMs',[50,450,2000]],['unhideDurationMs',[0,450,5000]],['engine',['modern','classic']]])
@@ -48,7 +54,8 @@ test('taskbar state validates the asynchronous schema without saved/result field
   assert.equal(validHostMessage({version:1,type:'navigate',page:'taskbar'}),true);
   for(const error of ['load','save','busy','unsupported','missing-payload','payload-integrity','conflict',
     'discover','read-appearance','apply-appearance','read-auto-hide','apply-auto-hide','core-start',
-    'core-exited','core-stop','cancelled','recovery','watch','system-effects-disabled','runtime','read-visibility','apply-visibility','framework-install','core-access-denied',
+    'core-exited','core-stop','cancelled','recovery','watch','system-effects-disabled','runtime','read-visibility','apply-visibility',
+    'read-location','apply-location','framework-install','core-access-denied',
     'core-restart-required','core-attach-timeout','core-effect-unconfirmed','core-failure'])
     assert.equal(validHostMessage(taskbarMessage({error})),true,error);
   for(const fields of [{enabled:1},{applying:'false'},{pendingRecovery:null},{taskbars:-1},{taskbars:1.5},{taskbars:33},
@@ -111,6 +118,20 @@ test('taskbar reload, timeout and hiding have independent truthful notices',()=>
     transparentTaskbar:false,autoHideTaskbar:true,hideApplied:false})});
   assert.notEqual(state.taskbarStatus,'applied');
   assert.match(taskbarStatus(state),/等待任务栏隐藏效果确认/);
+});
+
+test('a stalled taskbar request releases the controls instead of locking them',()=>{
+  // A dropped state message used to leave the page "saving" for good, which keeps
+  // every taskbar button disabled through syncSettingsControlBusy.
+  let state=initialSystemFeatureState();
+  state=reduceSystemFeatureState(state,{type:'request',scope:'taskbar',key:'location',value:'top'});
+  assert.equal(state.taskbarStatus,'saving');
+  state=reduceSystemFeatureState(state,{type:'stalled',scope:'taskbar'});
+  assert.equal(state.taskbarStatus,'idle');
+  assert.equal(state.taskbarRequestRevision,null);
+  assert.equal(state.taskbarPending,null);
+  assert.equal(state.taskbar.location,'bottom','the confirmed edge survives a stall');
+  assert.equal(reduceSystemFeatureState(state,{type:'stalled',scope:'wallpaper'}),undefined);
 });
 
 test('animation state validates runtime evidence and keeps legitimate failure snapshots',()=>{
@@ -176,7 +197,8 @@ test('source defaults and direct settings routes are represented without optimis
   assert.deepEqual([state.taskbar.enabled,state.taskbar.transparentTaskbar,state.taskbar.autoHideTaskbar],[false,true,false]);
   const reset=reduce({...state,taskbar:{...state.taskbar,enabled:true,autoHideTaskbar:true}},
     {type:'request',scope:'taskbar',key:'reset'});
-  assert.deepEqual(reset.taskbarPending,{transparentTaskbar:true,autoHideTaskbar:false,hideBehavior:'auto-hide'});
+  assert.deepEqual(reset.taskbarPending,
+    {transparentTaskbar:true,autoHideTaskbar:false,hideBehavior:'auto-hide',customLocation:false,location:'bottom'});
   assert.equal(reset.taskbar.enabled,true,'reset preserves the confirmed enable state');
   assert.deepEqual([state.minimize.enabled,state.minimize.durationMs,state.minimize.restore,state.minimize.launch,
     state.minimize.multiMonitor,state.minimize.unhideTaskbar,state.minimize.unhideDurationMs,state.minimize.engine],

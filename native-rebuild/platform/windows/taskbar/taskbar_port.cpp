@@ -177,6 +177,57 @@ Error WindowsTaskbarPort::SetAutoHide(bool value) {
     }
     return Error::ApplyAutoHide;
 }
+namespace {
+constexpr wchar_t kTaskbarAdvancedKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
+// The shell stores the taskbar's screen edge here as an ABE_* value.
+constexpr wchar_t kTaskbarLocationValue[] = L"TaskbarLocation";
+// The shell reports the edge of the taskbar next to its auto-hide state, so this
+// stays correct while the bar is tucked off-screen.
+bool TaskbarEdge(UINT& edge) {
+    const auto window = FindWindowW(L"Shell_TrayWnd", nullptr);
+    if (!window) return false;
+    APPBARDATA data{}; data.cbSize = sizeof(data); data.hWnd = window;
+    if (!SHAppBarMessage(ABM_GETTASKBARPOS, &data)) return false;
+    edge = data.uEdge;
+    return true;
+}
+}
+Error WindowsTaskbarPort::ReadLocation(taskbar::Location& value) {
+    UINT edge = 0;
+    if (TaskbarEdge(edge) && edge <= ABE_BOTTOM) {
+        value = static_cast<taskbar::Location>(static_cast<int>(edge));
+        return Error::None;
+    }
+    DWORD data = 0, bytes = sizeof(data), type = 0;
+    if (RegGetValueW(HKEY_CURRENT_USER, kTaskbarAdvancedKey, kTaskbarLocationValue,
+                     RRF_RT_REG_DWORD, &type, &data, &bytes) != ERROR_SUCCESS ||
+        data > ABE_BOTTOM) return Error::ReadLocation;
+    value = static_cast<taskbar::Location>(static_cast<int>(data));
+    return Error::None;
+}
+Error WindowsTaskbarPort::SetLocation(taskbar::Location value) {
+    if (!impl_->paths.allowSystemEffects) return Error::SystemEffectsDisabled;
+    if (!impl_->ownership) return Error::Busy;
+    const DWORD edge = static_cast<DWORD>(static_cast<int>(value));
+    HKEY key = nullptr;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, kTaskbarAdvancedKey, 0, nullptr, 0, KEY_SET_VALUE,
+                        nullptr, &key, nullptr) != ERROR_SUCCESS) return Error::ApplyLocation;
+    const auto written = RegSetValueExW(key, kTaskbarLocationValue, 0, REG_DWORD,
+                                        reinterpret_cast<const BYTE*>(&edge), sizeof(edge));
+    RegCloseKey(key);
+    if (written != ERROR_SUCCESS) return Error::ApplyLocation;
+    // Windows relayouts the shell immediately, but the new edge only counts once
+    // it is observable. A build without the native edge accepts the write and
+    // never moves, which must be reported as unsupported rather than applied.
+    for (int i = 0; i < 20; ++i) {
+        UINT current = 0;
+        if (TaskbarEdge(current) && current == edge) return Error::None;
+        if (impl_->cancel) return Error::Cancelled;
+        Sleep(40);
+    }
+    return Error::Unsupported;
+}
 Error WindowsTaskbarPort::ReadVisibility(std::vector<taskbar::Visibility>& output) {
     struct State { std::vector<taskbar::Visibility> found; bool ok = true; } state;
     EnumWindows([](HWND window, LPARAM data) -> BOOL {

@@ -32,7 +32,10 @@ const calendarMaterials = [...materials, "solid"];
 const cities = ["auto","beijing","shanghai","guangzhou","shenzhen","hangzhou","chengdu","wuhan","nanjing"];
 const taskbarErrors = ["","load","save","busy","unsupported","missing-payload","payload-integrity","conflict",
   "discover","read-appearance","apply-appearance","read-auto-hide","apply-auto-hide","core-start",
-  "core-exited","core-stop","cancelled","recovery","watch","system-effects-disabled","runtime","read-visibility","apply-visibility","framework-install","core-access-denied",
+  "core-exited","core-stop","cancelled","recovery","watch","system-effects-disabled","runtime","read-visibility","apply-visibility",
+  // The screen edge reports its own failures; dropping them here made the page
+  // discard the whole state message and stay "saving" for good.
+  "read-location","apply-location","framework-install","core-access-denied",
   "core-restart-required","core-attach-timeout","core-effect-unconfirmed","core-failure"];
 const minimizeErrors = ["","save","rollback","invalid-settings","missing-host","already-running","ipc",
   "host-start","hook-install","stop-timeout","host-exited","unsupported-architecture","runtime"];
@@ -407,7 +410,7 @@ export function validHostMessage(m) {
     ["working","done","failed"].includes(m.status) &&
     (!Object.hasOwn(m,"action") || ["create","copy","self-check"].includes(m.action)) &&
     (!Object.hasOwn(m,"checks") || (Array.isArray(m.checks) && m.checks.length <= 16 && m.checks.every(check =>
-      exactKeys(check,["id","status","title","detail","fix"]) && ["ok","problem","unknown"].includes(check.status) &&
+      exactKeys(check,["id","status","title","detail","fix"]) && ["ok","notice","problem","unknown"].includes(check.status) &&
       ["id","title","detail","fix"].every(key => typeof check[key] === "string" && check[key].length <= 2000)))) &&
     (!Object.hasOwn(m,"file") || (typeof m.file === "string" && m.file.length <= 260)) &&
     (!Object.hasOwn(m,"error") || (typeof m.error === "string" && m.error.length <= 240));
@@ -430,17 +433,18 @@ export function validHostMessage(m) {
     : exactKeys(m,["version","type","page"]) && ["clock","calendar","performance","pomodoro","countdown","moments","spectrum","almanac","todayTodo","weather","organizer","icons","taskbar","minimize","music","dock"].includes(m.page);
   if(m.type==='taskbar-state') {
     return exactKeys(m,['version','type','enabled','running','transparentTaskbar','autoHideTaskbar','hideBehavior',
-      'applying','pendingRecovery','taskbars','mode','error','loadStatus','revision'],
+      'customLocation','location','applying','pendingRecovery','taskbars','mode','error','loadStatus','revision'],
       ['effectStatus','taskbarType','stage','hresult','registeredTaskbars','backgrounds','appliedTaskbars',
-        'hideApplied','effectiveAutoHide','fullyHidden','autoHideDemand']) &&
-      ['enabled','running','transparentTaskbar','autoHideTaskbar','applying','pendingRecovery'].every(key=>typeof m[key]==='boolean') &&
-      ['hideApplied','effectiveAutoHide','fullyHidden','autoHideDemand'].every(key=>!Object.hasOwn(m,key)||typeof m[key]==='boolean') &&
+        'hideApplied','effectiveAutoHide','fullyHidden','autoHideDemand','locationApplied']) &&
+      ['enabled','running','transparentTaskbar','autoHideTaskbar','customLocation','applying','pendingRecovery'].every(key=>typeof m[key]==='boolean') &&
+      ['hideApplied','effectiveAutoHide','fullyHidden','autoHideDemand','locationApplied'].every(key=>!Object.hasOwn(m,key)||typeof m[key]==='boolean') &&
       (!Object.hasOwn(m,'effectStatus')||['inactive','initializing','applied','pending','failed'].includes(m.effectStatus)) &&
       (!Object.hasOwn(m,'taskbarType')||['unknown','classic','mixed','xaml'].includes(m.taskbarType)) &&
       (!Object.hasOwn(m,'stage')||(typeof m.stage==='string'&&m.stage.length<=96)) &&
       (!Object.hasOwn(m,'hresult')||integerIn(m.hresult,-2147483648,2147483647)) &&
       ['registeredTaskbars','backgrounds','appliedTaskbars'].every(key=>!Object.hasOwn(m,key)||integerIn(m[key],0,32)) &&
       ['auto-hide','fully-hidden'].includes(m.hideBehavior) &&
+      ['bottom','top','left','right'].includes(m.location) &&
       integerIn(m.taskbars,0,32) && integerIn(m.revision,0,Number.MAX_SAFE_INTEGER) &&
       ['unavailable','classic','windows11-x64','windows11-arm64'].includes(m.mode) &&
       ['fresh','loaded','failed'].includes(m.loadStatus) && taskbarErrors.includes(m.error);
@@ -614,7 +618,7 @@ export function createBridge(webview = globalThis.window?.chrome?.webview) {
     },
     // Creates diagnostics or opens the log folder and official troubleshooting guide.
     diagnosticReport(action, note = "") {
-      if (!["create", "open-logs", "copy", "self-check", "open-help"].includes(action) || typeof note !== "string" || note.length > 1000 ||
+      if (!["create", "open-logs", "copy", "self-check"].includes(action) || typeof note !== "string" || note.length > 1000 ||
           typeof webview?.postMessage !== "function") return false;
       try {
         webview.postMessage({version: 1, scope: "diagnostic-report", action, note});
@@ -749,8 +753,9 @@ export function createBridge(webview = globalThis.window?.chrome?.webview) {
             (action==='iconSpacing' && integerIn(value,4,24)) ||
             (action==='material' && [...materials,'none'].includes(value)))))) ||
         (kind === 'taskbar' && ((parts.length===2 && action==='reset') ||
-          (parts.length===3 && ((['enabled','transparent','autoHide'].includes(action) && typeof value==='boolean') ||
-            (action==='hideBehavior' && ['auto-hide','fully-hidden'].includes(value)))))) ||
+          (parts.length===3 && ((['enabled','transparent','autoHide','locationCustom'].includes(action) && typeof value==='boolean') ||
+            (action==='hideBehavior' && ['auto-hide','fully-hidden'].includes(value)) ||
+            (action==='location' && ['top','left','right','bottom'].includes(value)))))) ||
         (kind === 'minimize' && ((parts.length===2 && action==='reset') ||
           (parts.length===3 && ((['enabled','restore','launch','multiMonitor','unhideTaskbar'].includes(action) && typeof value==='boolean') ||
             (action==='durationMs' && integerIn(value,50,2000)) ||

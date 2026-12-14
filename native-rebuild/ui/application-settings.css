@@ -255,5 +255,37 @@
   .application-settings input[type="checkbox"], .application-settings input[type="checkbox"]::after { transition: none; }
 }
 
+.application-settings__diagnostics-evidence-item[data-check-status="notice"] { color: #ffd08a; }
 .application-settings__diagnostics-evidence-item[data-check-status="problem"] { color: #ff9b8f; }
 .application-settings__diagnostics-evidence-item[data-check-status="unknown"] { color: rgba(255, 255, 255, .5); }
+
+/* 快捷键框原本是深色主题的配色：近白文字 (#f4f6fa) 压在本主题的浅灰底
+   (--beauty-control: #e8e8ed) 上，几乎看不见，右侧清除按钮也一样。
+   描述文字用的 #949baa 在白底上同样偏淡。 */
+:root[data-ui-theme="light-blue"] .application-settings__shortcut {
+  border-color: rgba(20, 40, 80, .14);
+  color: #1d1d1f;
+}
+:root[data-ui-theme="light-blue"] .application-settings__shortcut[data-empty] {
+  color: rgba(29, 29, 31, .45);
+}
+:root[data-ui-theme="light-blue"] .application-settings__shortcut-clear {
+  border-color: rgba(20, 40, 80, .12);
+  color: rgba(29, 29, 31, .62);
+}
+:root[data-ui-theme="light-blue"] .application-settings__shortcut-clear:hover {
+  border-color: #ff7875;
+  color: #cf1322;
+}
+:root[data-ui-theme="light-blue"] .application-settings__description {
+  color: #6e6e73;
+}
+:root[data-ui-theme="light-blue"] .application-settings__diagnostics-evidence-item[data-check-status="notice"] {
+  color: #9a5b00;
+}
+:root[data-ui-theme="light-blue"] .application-settings__diagnostics-evidence-item[data-check-status="problem"] {
+  color: #cf1322;
+}
+:root[data-ui-theme="light-blue"] .application-settings__diagnostics-evidence-item[data-check-status="unknown"] {
+  color: rgba(29, 29, 31, .5);
+}

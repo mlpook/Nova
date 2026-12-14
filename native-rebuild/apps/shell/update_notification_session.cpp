@@ -164,7 +164,7 @@ struct UpdateNotificationSession::Impl : std::enable_shared_from_this<Impl> {
                 std::weak_ptr<Impl> weak = shared_from_this();
                 presenter = std::make_unique<platform::windows::UpdatePresenter>(instance, [weak] {
                     if (const auto self = weak.lock(); self && !self->stopped && !self->options.verification)
-                        ShellExecuteW(nullptr, L"open", L"https://lumedesktop.com/", nullptr, nullptr, SW_SHOWNORMAL);
+                        ShellExecuteW(nullptr, L"open", L"https://github.com/mlpook/Nova/releases", nullptr, nullptr, SW_SHOWNORMAL);
                 });
             }
             presenter->SetLanguage(english);

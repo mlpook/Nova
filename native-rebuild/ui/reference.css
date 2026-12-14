@@ -420,8 +420,12 @@
   gap: clamp(34px, 2.35vw, 54px) clamp(22px, 1.7vw, 38px);
   min-width: 0;
   min-height: 0;
+  /* overflow-y: auto makes this a clipping box on both axes, so the 3px hover
+     lift and the deep ambient shadow of the first row were sliced off at the
+     scroll edge — that cut is the hard dark line that looked like something
+     blocking the card. The padding gives the lift room to happen. */
   overflow-y: auto;
-  padding: 0 8px clamp(28px, 2.2vw, 48px) 0;
+  padding: 6px 8px clamp(28px, 2.2vw, 48px) 2px;
 }
 .Card {
   position: relative;

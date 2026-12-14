@@ -12,6 +12,8 @@ public:
     void Release() override;
     taskbar::Error ReadAutoHide(bool&) override;
     taskbar::Error SetAutoHide(bool) override;
+    taskbar::Error ReadLocation(taskbar::Location&) override;
+    taskbar::Error SetLocation(taskbar::Location) override;
     taskbar::Error ReadVisibility(std::vector<taskbar::Visibility>&) override;
     taskbar::Error Hide(const taskbar::Visibility&) override;
     taskbar::RestoreResult RestoreVisibility(const taskbar::Visibility&) override;

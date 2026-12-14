@@ -56,7 +56,7 @@ void MetPrimaryCacheAndRevalidation() {
     Expect(h.requests[0].url ==
         "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=31.3851&lon=120.9812" &&
         h.requests[0].timeoutMs == 12000 &&
-        Header(h.requests[0], "User-Agent").find("github.com/HloongDev/Lumedesktop") != std::string::npos,
+        Header(h.requests[0], "User-Agent").find("github.com/mlpook/Nova") != std::string::npos,
         "MET request identifies the project and uses bounded timeout");
     h.now += 30000;
     Expect(h.Fetch().snapshot.has_value() && h.requests.size() == 1,

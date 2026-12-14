@@ -158,7 +158,7 @@ bool Service::SetLanguage(const std::string& language) {
 }
 bool Service::SetUiTheme(const std::string& theme) {
     if (!Ready()) return false;
-    if (theme != "dark-violet" && theme != "light-blue") { Fail("preferences-save"); return false; }
+    if (theme != "system" && theme != "dark-violet" && theme != "light-blue") { Fail("preferences-save"); return false; }
     auto next = state_.preferences;
     next.uiTheme = theme;
     return Save(next);

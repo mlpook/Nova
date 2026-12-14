@@ -32,6 +32,19 @@ using namespace webview_detail;
 namespace {
 constexpr const wchar_t* kClassName = lume::window_ids::ManagerClass;
 constexpr wchar_t kPageUrl[] = L"https://lume.local/index.html";
+// Explorer's own switch for "light" app chrome. A missing or malformed value
+// reads as light because that is what Windows ships by default.
+bool ShellThemeIsLight() {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                      0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) return true;
+    DWORD value = 1, size = sizeof(value), type = 0;
+    const auto status = RegQueryValueExW(key, L"AppsUseLightTheme", nullptr, &type,
+                                         reinterpret_cast<LPBYTE>(&value), &size);
+    RegCloseKey(key);
+    if (status != ERROR_SUCCESS || type != REG_DWORD || size != sizeof(value)) return true;
+    return value != 0;
+}
 std::string NarrowForLog(const wchar_t* value) {
     if (!value) return "<null>";
     const int length = static_cast<int>(wcslen(value));
@@ -52,6 +65,68 @@ constexpr UINT kWallpaperCommandMessage = WM_APP + 24;
 constexpr UINT kWallpaperDropMessage = WM_APP + 25;
 constexpr UINT kApplicationCommandMessage = WM_APP + 26;
 constexpr UINT kLifecycleCleanupMessage = WM_APP + 27;
+// Read-only theme sample requested after the page has settled.
+constexpr UINT kThemeProbeMessage = WM_APP + 29;
+
+// Applies the system palette to the live document and reports what the page
+// actually resolved. The write alone proves nothing: the palette is decided by
+// CSS specificity, so a broader !important rule can silently outrank the light
+// block, and a log is the only place that difference would ever show up.
+void ApplySystemTheme(HWND hwnd, ICoreWebView2* view, const char* reason) {
+    if (!view) return;
+    const bool light = ShellThemeIsLight();
+    const auto script = std::wstring(L"(function(){var l=") + (light ? L"true" : L"false") +
+        L";window.__novaLight=l;"
+        // The page owns the final palette: only it knows whether the user pinned
+        // light, pinned dark, or asked to follow Windows. Writing data-ui-theme
+        // from here would silently override a pinned choice on every launch.
+        L"if(window.__novaSetSystemLight)window.__novaSetSystemLight(l);"
+        L"var r=document.documentElement;var s=getComputedStyle(document.body);"
+        L"return r.dataset.uiTheme+'|'+r.dataset.uiScheme+'|'+s.backgroundColor+'|'+"
+        L"s.backgroundImage.slice(0,40);})();";
+    const auto completion = Handler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>(
+        L"{49511172-CC67-4BC0-99B1-969D90DBF6BD}",
+        [light, reason](HRESULT error, LPCWSTR json) -> HRESULT {
+            diag::Log("webview-theme", std::string(reason) + " light=" + (light ? "1" : "0") +
+                " hr=" + std::to_string(static_cast<long>(error)) + " dom=" + NarrowForLog(json));
+            return S_OK;
+        });
+    view->ExecuteScript(script.c_str(), completion.Get());
+    // The page keeps painting after ready: fonts load, the shell fills in module
+    // cards, the wallpaper layer attaches. Sampling once at ready cannot tell
+    // "never applied" apart from "applied and then covered", so take one more
+    // read-only look a moment later.
+    if (hwnd && std::strcmp(reason, "ready") == 0) {
+        std::thread([hwnd] {
+            Sleep(2500);
+            PostMessageW(hwnd, kThemeProbeMessage, 0, 0);
+        }).detach();
+    }
+}
+
+// Read-only companion to ApplySystemTheme: names the element that actually owns
+// the visible background, which is the only way to tell a CSS override apart
+// from a dark layer painted on top of a light page.
+void ProbeTheme(ICoreWebView2* view, const char* reason) {
+    if (!view) return;
+    const auto script = std::wstring(
+        L"(function(){var r=document.documentElement;var b=getComputedStyle(document.body);"
+        L"var q=getComputedStyle(r);"
+        L"var el=document.elementFromPoint(innerWidth/2,innerHeight/2);var chain=[];"
+        L"for(var n=el;n&&n!==r&&chain.length<3;n=n.parentElement){var c=getComputedStyle(n);"
+        L"if(c.backgroundColor!=='rgba(0, 0, 0, 0)')"
+        L"chain.push((((n.className&&n.className.toString())||n.tagName)+'').slice(0,22)+'='+c.backgroundColor);}"
+        L"return r.dataset.uiTheme+'|var='+q.getPropertyValue('--lume-page-background').trim()+"
+        L"'|body='+b.backgroundColor+'|'+chain.join(' ; ');})()");
+    const auto completion = Handler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>(
+        L"{49511172-CC67-4BC0-99B1-969D90DBF6BD}",
+        [reason](HRESULT error, LPCWSTR json) -> HRESULT {
+            diag::Log("webview-theme", std::string(reason) + " hr=" +
+                std::to_string(static_cast<long>(error)) + " probe=" + NarrowForLog(json));
+            return S_OK;
+        });
+    view->ExecuteScript(script.c_str(), completion.Get());
+}
 constexpr UINT kMusicDropMessage = WM_APP + 28;
 constexpr UINT_PTR kStartupTimeout = 1;
 constexpr UINT_PTR kCleanupTimeout = 2;
@@ -518,6 +593,11 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
             const auto script=std::move(verificationReadyScript);
             view->ExecuteScript(script.c_str(),nullptr);
         }
+        // Safety net for the pre-navigation injection: repeat the palette once the
+        // page is ready so a dropped document-created script cannot leave the
+        // window in the wrong theme for the whole session. Self-contained on
+        // purpose, so it also works when the page bootstrap never ran.
+        if(command==C::Ready && !closing && view) ApplySystemTheme(hwnd, view.Get(), "ready");
     }
     HRESULT FontResponse(ICoreWebView2WebResourceRequestedEventArgs* args, IStream* stream,
         const wchar_t* type = L"application/octet-stream") {
@@ -715,6 +795,15 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
         hr = view->add_NavigationCompleted(completed.Get(), &completedToken);
         if (FAILED(hr)) { Fail(L"无法监听页面加载", hr); return; } completedRegistered = true;
         Layout(); controller->put_IsVisible(TRUE);
+        // Before navigation, so the page's very first paint already has the right
+        // palette instead of painting dark and correcting itself one frame later.
+        {
+            const auto light = ShellThemeIsLight();
+            const auto theme = std::wstring(L"window.__novaLight=") + (light ? L"true" : L"false") + L";";
+            const auto injected = view->AddScriptToExecuteOnDocumentCreated(theme.c_str(), nullptr);
+            diag::Log("webview-theme", std::string("inject light=") + (light ? "1" : "0") +
+                " hr=" + std::to_string(static_cast<unsigned long>(injected)));
+        }
         hr = view->Navigate(kPageUrl);
         diag::Log("webview-startup", "navigate hr=" + std::to_string(static_cast<unsigned long>(hr)));
         if (FAILED(hr)) Fail(L"无法打开 Nova 页面", hr);
@@ -811,6 +900,11 @@ LRESULT CALLBACK WebViewPageWindow::WindowProc(HWND hwnd, UINT message, WPARAM w
         state->hwnd = hwnd; SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(state));
     }
     if (!state) return DefWindowProcW(hwnd, message, wparam, lparam);
+    // One-shot read-only look at the settled page; see ApplySystemTheme.
+    if (message == kThemeProbeMessage) {
+        if (state->view) ProbeTheme(state->view.Get(), "settled");
+        return 0;
+    }
     switch (message) {
     case WM_SIZE:
         if (state->resizingInterface) { state->Layout(); return 0; }
@@ -827,6 +921,13 @@ LRESULT CALLBACK WebViewPageWindow::WindowProc(HWND hwnd, UINT message, WPARAM w
     }
     case WM_MOUSEACTIVATE:
         desktop_level::ManagerSelected();
+        break;
+    case WM_SETTINGCHANGE:
+        // Windows broadcasts a personalization change (light/dark) here, so the
+        // window can follow it live instead of keeping the old palette until the
+        // next launch.
+        if (lparam && wcscmp(reinterpret_cast<const wchar_t*>(lparam), L"ImmersiveColorSet") == 0 && state->view)
+            ApplySystemTheme(hwnd, state->view.Get(), "change");
         break;
     case WM_ACTIVATE:
         if (LOWORD(wparam) != WA_INACTIVE) desktop_level::ManagerSelected();
