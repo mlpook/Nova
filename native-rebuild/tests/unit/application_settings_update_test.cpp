@@ -82,5 +82,11 @@ int main() {
     Check(GitHubReleaseToManifest(githubRelease("v1.2.0", "LumeSetup-1.2.0.exe",
           "sha256:" + std::string(64, 'b'))).empty(), "a non-Nova asset name is refused");
     Check(GitHubReleaseToManifest("{}").empty(), "a non-release payload converts to nothing");
+    const auto portableOnly = githubRelease("v1.1.6", "NovaPortable-1.1.6.zip",
+                                            "portable\nsha256:" + std::string(64, 'c'));
+    Check(EvaluateManifest(portableOnly, "1.1.6").update.status == "current",
+          "a portable-only release for the running version stays current instead of erroring");
+    Check(EvaluateManifest(portableOnly, "1.0.7").update.status == "error",
+          "a newer portable-only release without installer metadata still fails closed");
     std::cout << "application settings update policy passed\n";
 }

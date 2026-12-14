@@ -94,6 +94,17 @@ ManifestResult EvaluateManifest(std::string_view body, std::string_view current)
         // tests keep working; an unusable GitHub release converts to "" and is
         // rejected as a manifest error, never treated as "current".
         if (body.find("\"tag_name\"") != body.npos && body.find("\"assets\"") != body.npos) {
+            // Resolve the tag first: when the release we are already running
+            // ships no installer asset (e.g. a portable-only release), the
+            // answer is "current", not a manifest error. Newer releases still
+            // go through the strict asset + checksum conversion below.
+            try {
+                const auto release = detail::ParseObject(body);
+                const auto tag = release.at("tag_name").get<std::string>();
+                const auto tagVersion = (!tag.empty() && tag[0] == 'v') ? tag.substr(1) : tag;
+                if (const auto comparison = CompareVersions(tagVersion, current); comparison && *comparison <= 0)
+                    return {{"current", tagVersion, 0}, {}};
+            } catch (...) {}
             const auto converted = GitHubReleaseToManifest(body);
             if (converted.empty()) return {{"error", {}, 0}, "update-manifest"};
             return EvaluateManifest(converted, current);
