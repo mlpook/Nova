@@ -975,6 +975,7 @@ button:disabled {
   --wh-line: rgba(20, 40, 80, 0.12);
   --wh-panel: rgba(255, 255, 255, 0.74);
   --wh-panel-strong: rgba(255, 255, 255, 0.92);
+  --wh-dim: rgba(16, 19, 26, 0.56);
 }
 :root[data-ui-theme="light-blue"] .WhStoreRow {
   background-color: rgba(255, 255, 255, 0.78);
@@ -997,6 +998,151 @@ button:disabled {
 :root[data-ui-theme="light-blue"] .WhSelect {
   background-color: rgba(255, 255, 255, 0.85);
   box-shadow: inset 0 1px 2px rgba(20, 40, 80, 0.1);
+  color: rgba(16, 19, 26, 0.92);
+  color-scheme: light;
+}
+
+/* ------------------------------------------- mod detail page in light mode */
+/* 详情页（详情 / 设置 / 高级 / 更新日志 / 源码）原先整套都按深色控制台写死了
+   白色文字与深色玻璃；浅色主题下正文是白字压白底，DOM 里内容齐全却看着
+   "一片空白"。这里只把详情页专用表面改成墨色，深色主题的原始规则不动。 */
+:root[data-ui-theme="light-blue"] :is(.WhBack:hover, .WhTab:hover) {
+  color: rgba(16, 19, 26, 0.86);
+}
+:root[data-ui-theme="light-blue"] .WhGhost.is-accent {
+  background: rgba(10, 132, 255, 0.12);
+  border-color: rgba(10, 132, 255, 0.42);
+  color: #0a6fd6;
+}
+:root[data-ui-theme="light-blue"] .WhChip {
+  background: rgba(20, 40, 80, 0.07);
+  color: rgba(16, 19, 26, 0.62);
+}
+:root[data-ui-theme="light-blue"] .WhChip.is-accent {
+  background: rgba(10, 132, 255, 0.14);
+  color: #0a6fd6;
+}
+:root[data-ui-theme="light-blue"] .WhChip.is-warn {
+  background: rgba(240, 170, 60, 0.2);
+  color: #8a5a00;
+}
+:root[data-ui-theme="light-blue"] .WhStars b {
+  color: rgba(16, 19, 26, 0.58);
+}
+:root[data-ui-theme="light-blue"] .WhDot {
+  background: rgba(20, 40, 80, 0.24);
+}
+:root[data-ui-theme="light-blue"] .WhCardTitle h3 {
+  color: rgba(16, 19, 26, 0.95);
+}
+:root[data-ui-theme="light-blue"] .WhSwitch {
+  background: rgba(20, 40, 80, 0.16);
+  border-color: rgba(20, 40, 80, 0.18);
+}
+:root[data-ui-theme="light-blue"] .WhSwitch span {
+  box-shadow: 0 1px 3px rgba(20, 40, 80, 0.3);
+}
+:root[data-ui-theme="light-blue"] .WhTargets code {
+  background: rgba(20, 40, 80, 0.07);
+  color: rgba(16, 19, 26, 0.76);
+}
+:root[data-ui-theme="light-blue"] .WhTab.is-active {
+  color: #10131a;
+}
+:root[data-ui-theme="light-blue"] .WhReadme {
+  color: rgba(16, 19, 26, 0.82);
+}
+:root[data-ui-theme="light-blue"] .WhReadme :is(h1, h2, h3) {
+  color: #10131a;
+}
+:root[data-ui-theme="light-blue"] .WhReadme code {
+  background: rgba(20, 40, 80, 0.08);
+}
+:root[data-ui-theme="light-blue"] .WhReadme pre {
+  background: rgba(20, 40, 80, 0.06);
+}
+:root[data-ui-theme="light-blue"] .WhReadme pre code {
+  background: none;
+}
+:root[data-ui-theme="light-blue"] .WhReadme blockquote {
+  background: rgba(10, 132, 255, 0.08);
+  color: rgba(16, 19, 26, 0.78);
+}
+:root[data-ui-theme="light-blue"] .WhReadme a {
+  color: #0a6fd6;
+}
+:root[data-ui-theme="light-blue"] .WhReadme th {
+  color: rgba(16, 19, 26, 0.72);
+}
+:root[data-ui-theme="light-blue"] .WhCode {
+  background: rgba(20, 40, 80, 0.055);
+  color: rgba(16, 19, 26, 0.88);
+}
+:root[data-ui-theme="light-blue"] .WhGroup legend {
+  color: rgba(16, 19, 26, 0.78);
+}
+:root[data-ui-theme="light-blue"] .WhField {
+  border-bottom-color: rgba(20, 40, 80, 0.07);
+}
+:root[data-ui-theme="light-blue"] .WhFieldLabel {
+  color: rgba(16, 19, 26, 0.9);
+}
+:root[data-ui-theme="light-blue"] .WhReset:hover {
+  background: rgba(10, 132, 255, 0.1);
+  color: #0a6fd6;
+}
+:root[data-ui-theme="light-blue"] .WhArrayRemove:hover {
+  border-color: rgba(198, 40, 40, 0.35);
+  color: #c62828;
+}
+:root[data-ui-theme="light-blue"] .WhArrayAdd {
+  border-color: rgba(10, 132, 255, 0.42);
+  color: #0a6fd6;
+}
+:root[data-ui-theme="light-blue"] .WhArrayAdd:hover {
+  background: rgba(10, 132, 255, 0.08);
+}
+:root[data-ui-theme="light-blue"] .WhSaved {
+  color: #167a43;
+}
+:root[data-ui-theme="light-blue"] .WhError {
+  color: #c62828;
+}
+:root[data-ui-theme="light-blue"] .WhBlock h4 {
+  color: rgba(16, 19, 26, 0.9);
+}
+:root[data-ui-theme="light-blue"] .WhReadonly code {
+  color: rgba(16, 19, 26, 0.8);
+}
+:root[data-ui-theme="light-blue"] .WhVersions li {
+  border-bottom-color: rgba(20, 40, 80, 0.07);
+}
+:root[data-ui-theme="light-blue"] .WhVersionTag {
+  color: #0a6fd6;
+}
+:root[data-ui-theme="light-blue"] .WhStoreMeta {
+  color: rgba(16, 19, 26, 0.48);
+}
+:root[data-ui-theme="light-blue"] .WhTool code {
+  color: #0a6fd6;
+}
+:root[data-ui-theme="light-blue"] .WhProg {
+  background: rgba(20, 40, 80, 0.12);
+}
+:root[data-ui-theme="light-blue"] .WhWarn {
+  background: rgba(255, 159, 64, 0.14);
+  border-color: rgba(200, 120, 20, 0.35);
+  color: #7a4a00;
+}
+:root[data-ui-theme="light-blue"] .WhWarn strong {
+  color: #8a5200;
+}
+:root[data-ui-theme="light-blue"] .WhFailed {
+  background: rgba(20, 40, 80, 0.04);
+  border-color: rgba(20, 40, 80, 0.1);
+}
+:root[data-ui-theme="light-blue"] .WhFailed code {
+  background: rgba(20, 40, 80, 0.08);
 }
 
 /* ------------------------------------------------------------- motion guard */

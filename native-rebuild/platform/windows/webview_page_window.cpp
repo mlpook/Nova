@@ -586,8 +586,14 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
         // prepared. Keep the native loading surface offscreen until then.
         if(command==C::Ready&&!closing&&hwnd) {
             Startup("page-ready");
+            // A slow first start can trip kStartupTimeout before the page reports
+            // ready (observed ~23s controller creation on a loaded machine). Fail()
+            // hid the controller and left the timeout note up; now that the page is
+            // alive, drop that error surface and show the controller again so the
+            // window does not stay blank.
+            error.clear(); result=0;
             ShowWindow(hwnd,SW_SHOWNORMAL);UpdateWindow(hwnd);
-            if (gameCovered) UpdateVisibility(IsIconic(hwnd)!=FALSE);
+            UpdateVisibility(IsIconic(hwnd)!=FALSE);
         }
         if(command==C::Ready && verification && !closing && view && !verificationReadyScript.empty()) {
             const auto script=std::move(verificationReadyScript);
